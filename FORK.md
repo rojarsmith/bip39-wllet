@@ -1,0 +1,106 @@
+# Fork maintenance
+
+This repo is a fork of [iancoleman/bip39](https://github.com/iancoleman/bip39), branched at `de71c22` (v0.5.6).
+
+As of 2026-12-24, upstream last merged a PR on 2023-08-01 and has 53 open PRs. The fork should stay easy to sync and able to send clean PRs, but its features must not depend on upstream accepting them.
+
+## First-time setup
+
+These settings live only in the local `.git/config`, so repeat them after every fresh clone:
+
+```powershell
+git remote add upstream https://github.com/iancoleman/bip39.git
+git remote set-url --push upstream DISABLED
+gh repo set-default rojarsmith/bip39-wllet
+git branch --track master origin/master
+```
+
+- `DISABLED` is a deliberately invalid URL that prevents accidental pushes to upstream.
+- `gh repo set-default` stops `gh pr create` from opening PRs against upstream.
+
+## Branches
+
+| Branch | Purpose |
+|---|---|
+| `master` | Mirror of upstream; never commit to it directly |
+| `wallet` | Main development branch of this fork |
+| Upstream PR branches | Created from `upstream/master`; one change per PR |
+
+`FORK.md` and `CLAUDE.md` belong only on `wallet`. Keep them out of `master` and upstream PRs.
+
+## Syncing with upstream
+
+```powershell
+git fetch --no-tags upstream
+git switch master
+git merge --ff-only upstream/master
+git push origin master
+git switch wallet
+git merge master
+```
+
+- Merge, do not squash. Squashing drops the common ancestor, so the same conflicts keep coming back.
+- If `--ff-only` fails, `master` contains a commit it should not have. Find out why before doing anything else, and do not force it.
+- If GitHub's "Sync fork" offers "Discard commits", do not click it.
+
+## Sending a PR to upstream
+
+```powershell
+git fetch --no-tags upstream
+git switch -c fix-something --no-track upstream/master
+git push -u origin fix-something
+gh pr create --repo iancoleman/bip39
+```
+
+## Changing the code
+
+- `src/js/index.js`, `src/index.html`, `tests/spec/tests.js` and `changelog.md` are the most likely to conflict. Keep changes to them as small as possible.
+- Put new features in new files, like the existing `src/js/*-util.js`, and add only a few lines of calls to the files above.
+- New tags must match `<script src="..."></script>` or `<link rel="stylesheet" href="...">` exactly. Otherwise `compile.py` will not bundle them into the standalone file.
+- Do not reformat whole files or refactor along the way. Keep 4-space indentation and LF line endings.
+- Do not commit `bip39-standalone.html`; it is a build output.
+- Keep the original copyright notice in `LICENSE`.
+
+### Third-party libraries
+
+`src/js/bip39-libs.js` is a generated single-line file. Do not edit it or resolve conflicts in it by hand. To update it, change `libs/combined`, rebuild it as described in that directory's `readme.md`, and commit the result separately.
+
+Some dependencies use `git://github.com`, a protocol GitHub no longer supports. Before rebuilding, switch to HTTPS in the same PowerShell window:
+
+```powershell
+$env:GIT_CONFIG_COUNT = '1'
+$env:GIT_CONFIG_KEY_0 = 'url.https://github.com/.insteadOf'
+$env:GIT_CONFIG_VALUE_0 = 'git://github.com/'
+```
+
+The repositories are reachable over HTTPS, but the full rebuild has not been tested yet.
+
+## Running and testing
+
+For development, start a local server and open `http://localhost:8000`:
+
+```powershell
+python -m http.server 8000 --bind 127.0.0.1 --directory src
+```
+
+Build the standalone offline file, `bip39-standalone.html`:
+
+```powershell
+python compile.py
+```
+
+Tests use Selenium; see `readme.md` for what to install. Chrome, the default, reads the local file directly. Firefox needs the server above to be running first.
+
+## Security
+
+- This tool handles mnemonics and private keys. Review unmerged upstream PRs and third-party code line by line before using them, especially changes to `bip39-libs.js`.
+- Test only with test mnemonics. Enter real mnemonics only while offline, in a standalone file you built yourself.
+- This repo is public. Never commit mnemonics, private keys or personal information.
+
+## Release checklist
+
+- [ ] The title, version number, and links to the original author's releases and source in `src/index.html` now point to this fork
+- [ ] Branding changes are in their own commit
+- [ ] The tag uses this fork's prefix, for example `wllet-0.1.0`; upstream uses the `0.5.6` format
+- [ ] Only that one tag is pushed (`git push origin wllet-0.1.0`), not `git push --tags` as in `release_process.md`
+- [ ] Tests pass, and the SHA-256 of the standalone file is published
