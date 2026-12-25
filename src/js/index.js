@@ -2363,6 +2363,7 @@
         {
             name: "BCH - Bitcoin Cash",
             onSelect: function() {
+                network = libs.bitcoin.networks.bitcoin;
                 DOM.bitcoinCashAddressTypeContainer.removeClass("hidden");
                 setHdCoin(145);
             },
@@ -2911,6 +2912,7 @@
         {
             name: "HNS - Handshake",
             onSelect: function() {
+                network = libs.bitcoin.networks.bitcoin;
                 setHdCoin(5353);
             },
         },
@@ -3445,6 +3447,7 @@
         {
             name: "SLP - Simple Ledger Protocol",
             onSelect: function() {
+                network = libs.bitcoin.networks.bitcoin;
                 DOM.bitcoinCashAddressTypeContainer.removeClass("hidden");
                 setHdCoin(245);
             },
@@ -3543,6 +3546,7 @@
         {
             name: "TRX - Tron",
             onSelect: function() {
+                network = libs.bitcoin.networks.bitcoin;
                 setHdCoin(195);
             },
         },

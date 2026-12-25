@@ -5247,4 +5247,45 @@ it('Generates ethereum private keys with the correct padding', function(done) {
     });
 });
 
+// These coins use bitcoin network parameters, so the coin that was selected
+// before them must not change their addresses or keys
+[
+    {
+        selectText: "BCH - Bitcoin Cash",
+        firstAddress: "bitcoincash:qzlquk7w4hkudxypl4fgv8x279r754dkvur7jpcsps",
+        firstPubKey: "02b1cbe8aba996d77d4c33fa2e3bf1f6ae80576aa587aa74d87092b1dbdf2aa067",
+        firstPrivKey: "KxbCheZjSzF48zyka4QK1ToSYmz3REZiePU6FPc99qqFs8WuHyVY",
+    },
+    {
+        selectText: "HNS - Handshake",
+        firstAddress: "hs1qjzn6dwxmcm0p977h3y6ync826rrp6rauzctcyv",
+        firstPubKey: "032d3c3532243526881ed42f354c6bf425db92ba988614522e7998be3ad0957e98",
+        firstPrivKey: "KxYg86um7vuZNRz6soK637FrPNTCAY1Vmg6wqoxD4pjGVyHrV1zv",
+    },
+    {
+        selectText: "SLP - Simple Ledger Protocol",
+        firstAddress: "simpleledger:qrtffz6ajfsn74gpur7y3epjquz42pvww5acewqmre",
+        firstPubKey: "03c8310ef78a379ce91ed3d7998e1f356dbcb089869f9c9d8f8571b0d8414acbdc",
+        firstPrivKey: "L2q3Bvqe6kBRSqUaJpew7pLacnWjsJdUk7hwV1bTdDu665gXHDj6",
+    },
+    {
+        selectText: "TRX - Tron",
+        firstAddress: "TA891Fu7vVz595BGQpNX2MCzr7yBcxuoC7",
+        firstPubKey: "0337bbb060e6166066f7f9e59e52f67bc23a6c9d0cbc815b82b6d89112444842e7",
+        firstPrivKey: "3a8fbd0379a815764979de86a3fcda759cb62d49e784e7b2a9a03206c90cfae2",
+    },
+].forEach(function(params) {
+    it('Allows selection of ' + params.selectText + ' after another coin', function(done) {
+        selectNetwork("DOGE - Dogecoin");
+        testNetwork(function() {
+            driver.findElement(By.css('.root-key'))
+                .getAttribute("value")
+                .then(function(rootKey) {
+                    expect(rootKey).toMatch(/^xprv/);
+                    done();
+                });
+        }, params);
+    });
+});
+
 });
