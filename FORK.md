@@ -109,14 +109,17 @@ With "Load note database" on, the Derived Addresses table has a Note column. Not
 - Opening a wallet first copies its file to `notes/backups/` if it changed since the last copy. The latest 30 copies of each file are kept. To restore one, copy it over the original file.
 - If a file has a line the server cannot read, it reports the line number and leaves the file unchanged.
 - "Addresses with Notes", below Derived Addresses, is a read-only list of all notes of the wallet, grouped by coin, as a table or CSV.
+- The table also shows the public and private key of each address. They are calculated in the page, never sent to `notes_server.py`, and are not in the note files or the CSV. A key is shown only if its path gives exactly the noted address, so notes made with BIP38 on show "Not available".
+- `findKeys` in `src/js/index.js` gets these keys by running the row calculation of Derived Addresses for the note's coin. A coin added by upstream works without extra code. If the calculation starts using another field of the page, add a stand-in for it in `findKeys`.
 - The files do not record the coin, so the list uses the coin number in the path. Coins that share a number share a section, such as ETH and BSC or all testnets. Paths without a coin number, such as `m/0/0`, are listed last.
-- The page code is in `src/js/address-notes.js` and `src/js/address-notes-list.js`. `src/js/index.js` only calls it. The list reads each coin's number from its `setHdCoin(...)` call in `src/js/index.js`; if upstream changes those calls, sections are titled "Coin 2" instead of "LTC - Litecoin".
+- The page code is in `src/js/address-notes.js` and `src/js/address-notes-list.js`. `src/js/index.js` calls it and provides `findKeys`. The list reads each coin's number from its `setHdCoin(...)` call in `src/js/index.js`; if upstream changes those calls, sections are titled "Coin 2" instead of "LTC - Litecoin".
 
 ## Security
 
 - This tool handles mnemonics and private keys. Review unmerged upstream PRs and third-party code line by line before using them, especially changes to `bip39-libs.js`.
 - Test only with test mnemonics. Enter real mnemonics only while offline, in a standalone file you built yourself.
 - This repo is public. Never commit mnemonics, private keys or personal information.
+- "Addresses with Notes" shows private keys, and its Copy buttons put them on the clipboard, where other programs and the Windows clipboard history can read them.
 - Address notes are not encrypted. Anyone who can read the files learns which addresses are yours and what they are for. `.gitignore` excludes them; keep it that way.
 
 ## Release checklist

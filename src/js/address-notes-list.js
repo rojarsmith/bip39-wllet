@@ -7,24 +7,55 @@ var addressNotesList = (function() {
     var COIN_PATH = /^m\/(?:44|48|49|84|86)'\/(\d+)'/;
     var NO_COIN = Infinity;     // Sorts after every coin number
     var TESTNET = 1;
+    var NO_KEYS = {};           // Searched for, but not found
 
     var DOM = {};
-    var coinNames = {};         // Coin number to the names that use it
+    var networks = [];
+    var coinNetworks = {};      // Coin number to the networks that use it
     var setQrEvents = null;
+    var findKeys = null;
 
-    function init(networks, qrEventsSetter) {
+    // Keys are only kept here while the wallet is open. They are never sent to
+    // notes_server.py and are not in the CSV.
+    var foundKeys = {};
+    var searches = [];
+    var searchTimer = null;
+
+    // findKeys(networkIndexes, path, address) gives the keys, or null if none of
+    // the networks has this address at the path
+    function init(allNetworks, qrEventsSetter, keyFinder) {
+        networks = allNetworks;
         setQrEvents = qrEventsSetter;
+        findKeys = keyFinder;
+        DOM.block = $(".notes-list");
         DOM.sections = $(".notes-list-sections");
         DOM.csv = $(".notes-list-csv");
+        DOM.network = $(".network");
         DOM.template = $("#notes-list-section-template");
         // index.js has each coin number only inside the coin's onSelect
-        networks.forEach(function(network) {
+        networks.forEach(function(network, i) {
             var match = /setHdCoin\((\w+)\)/.exec(network.onSelect.toString());
             if (match) {
                 var coin = Number(match[1]);
-                coinNames[coin] = (coinNames[coin] || []).concat(network.name);
+                coinNetworks[coin] = (coinNetworks[coin] || []).concat(i);
             }
         });
+        // Shortest name first puts a coin before its testnet or legacy version
+        Object.keys(coinNetworks).forEach(function(coin) {
+            coinNetworks[coin].sort(function(a, b) {
+                return networks[a].name.length - networks[b].name.length;
+            });
+        });
+        DOM.sections.on("click", ".notes-list-toggle", function() {
+            DOM.block.toggleClass("notes-list-hide-" + $(this).data("column"));
+        });
+        DOM.sections.on("click", ".notes-list-copy", copy);
+    }
+
+    // Call when another wallet is entered
+    function clear() {
+        foundKeys = {};
+        show([]);
     }
 
     // Each item has a path, an address and a note
@@ -37,12 +68,15 @@ var addressNotesList = (function() {
                 note: item.note,
             };
         }).sort(compareItems);
+        clearTimeout(searchTimer);
+        searches = [];
         showTables(items);
         showCsv(items);
+        searchNext();
     }
 
     function showTables(items) {
-        // Close an open QR code, since its address is about to be replaced
+        // Close an open QR code, since its text is about to be replaced
         DOM.sections.find("[data-show-qr]:hover").trigger("mouseleave");
         DOM.sections.empty();
         if (items.length === 0) {
@@ -60,13 +94,82 @@ var addressNotesList = (function() {
                 rows = section.find("tbody");
                 DOM.sections.append(section);
             }
-            var address = $("<span data-show-qr>").text(item.address);
-            setQrEvents(address);
-            rows.append($("<tr>").append(
-                $("<td>").text(item.note),
-                $("<td>").text(item.path),
-                $("<td>").append(address)
-            ));
+            var row = $("<tr>").append(["note", "path", "address", "pubkey", "privkey"].map(function(column) {
+                return $("<td>").addClass("notes-list-" + column);
+            }));
+            fillCell(row, "note", item.note);
+            fillCell(row, "path", item.path);
+            fillCell(row, "address", item.address, true);
+            showKeys(row, item);
+            rows.append(row);
+        });
+    }
+
+    function fillCell(row, column, text, hasQr) {
+        var cell = $("<div>").append($("<span>").text(text));
+        if (text !== "") {
+            cell.append($('<button type="button" class="notes-list-copy btn btn-default btn-xs">Copy</button>'));
+        }
+        if (hasQr) {
+            setQrEvents(cell.find("span").attr("data-show-qr", ""));
+        }
+        row.find(".notes-list-" + column).empty().append(cell);
+    }
+
+    function showKeys(row, item) {
+        var keys = foundKeys[item.path + "\t" + item.address];
+        if (keys && keys !== NO_KEYS) {
+            fillCell(row, "pubkey", keys.pubkey, true);
+            fillCell(row, "privkey", keys.privkey, true);
+            return;
+        }
+        row.find(".notes-list-pubkey, .notes-list-privkey")
+            .text(keys ? "Not available" : "Calculating...")
+            .attr("title", keys ? "This path does not give this address, for example because BIP38 was on" : "");
+        if (!keys) {
+            searches.push({ row: row, item: item });
+        }
+    }
+
+    // One note at a time, so the page stays responsive
+    function searchNext() {
+        if (searches.length === 0) {
+            return;
+        }
+        searchTimer = setTimeout(function() {
+            var search = searches.shift();
+            var item = search.item;
+            var keys = findKeys(getNetworks(item.coin), item.path, item.address);
+            foundKeys[item.path + "\t" + item.address] = keys || NO_KEYS;
+            showKeys(search.row, item);
+            searchNext();
+        }, 0);
+    }
+
+    // The networks an address can belong to, most likely first. The path's own
+    // coin comes first, because another coin can have the same address with a
+    // different private key format.
+    function getNetworks(coin) {
+        var selected = Number(DOM.network.val());
+        if (coinNetworks[coin]) {
+            return coinNetworks[coin].concat(selected);
+        }
+        return [selected, coinNetworks[0][0]].concat(Object.keys(networks).map(Number));
+    }
+
+    function copy() {
+        var button = $(this);
+        var text = button.closest("td").find("span").text();
+        var copied = navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject();
+        copied.then(function() {
+            return "Copied";
+        }, function() {
+            return "Failed";
+        }).then(function(result) {
+            button.text(result);
+            setTimeout(function() {
+                button.text("Copy");
+            }, 1500);
         });
     }
 
@@ -91,10 +194,9 @@ var addressNotesList = (function() {
         if (coin === TESTNET) {
             return ["Testnet (all coins)"];
         }
-        // Shortest first puts a coin before its testnet or legacy version
-        return (coinNames[coin] || ["Coin " + coin]).slice().sort(function(a, b) {
-            return a.length - b.length;
-        });
+        return coinNetworks[coin] ? coinNetworks[coin].map(function(i) {
+            return networks[i].name;
+        }) : ["Coin " + coin];
     }
 
     // Same order as the file: number by number, so index 2 is before index 10
@@ -122,6 +224,7 @@ var addressNotesList = (function() {
 
     return {
         init: init,
+        clear: clear,
         show: show,
         quoteCsv: quoteCsv,
     };

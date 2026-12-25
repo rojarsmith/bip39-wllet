@@ -193,7 +193,7 @@
         hideValidationError();
         populateNetworkSelect();
         populateClientSelect();
-        addressNotesList.init(networks, setQrEvents);
+        addressNotesList.init(networks, setQrEvents, findKeys);
         addressNotes.init(updateCsv);
     }
 
@@ -1217,7 +1217,8 @@
         return (bip141TabSelected() && DOM.bip141semantics.val() == "p2wsh-p2sh");
     }
 
-    function TableRow(index, isLast) {
+    // With onValues, the row is calculated at once and not added to the page
+    function TableRow(index, isLast, onValues) {
 
         var self = this;
         this.shouldGenerate = true;
@@ -1236,7 +1237,7 @@
         }
 
         function calculateValues() {
-            setTimeout(function() {
+            var calculate = function() {
                 if (!self.shouldGenerate) {
                     return;
                 }
@@ -1538,12 +1539,22 @@
                     pubkey = elaAddress.publicKey;
                 }
 
+                if (onValues) {
+                    onValues(address, pubkey, privkey);
+                    return;
+                }
                 addAddressToList(indexText, address, pubkey, privkey);
                 if (isLast) {
                     hidePending();
                     updateCsv();
                 }
-            }, 50)
+            }
+            if (onValues) {
+                calculate();
+            }
+            else {
+                setTimeout(calculate, 50);
+            }
         }
 
         init();
@@ -3872,6 +3883,90 @@
         };
     }
     // ELA - Elastos functions - end
+
+    // For addressNotesList: the keys of an address, whichever coin is selected.
+    // Runs the usual row calculation for each given network, with stand-ins for
+    // the fields on the page, so the page does not change. Returns null unless
+    // the result is exactly this address, so the keys always belong to it.
+    function findKeys(networkIndexes, path, address) {
+        var page = { DOM: DOM, network: network, root: bip32RootKey, key: bip32ExtendedKey };
+        var pathBits = path.split("/");
+        var keys = null;
+        var node = null;
+        var nodeLib = null;
+
+        function field(value) {
+            return $("<input>").val(value);
+        }
+
+        function option(isOn) {
+            return $('<input type="checkbox">').toggleClass("active", isOn).prop("checked", isOn);
+        }
+
+        function useStandIns(networkIndex, semantics) {
+            DOM = Object.create(page.DOM);
+            DOM.network = { val: function() { return networkIndex; } };
+            DOM.bip44tab = DOM.bip49tab = DOM.bip84tab = option(false);
+            DOM.bip32tab = option(semantics == "");
+            DOM.bip141tab = option(semantics != "");
+            DOM.bip141semantics = field(semantics);
+            DOM.bip32path = DOM.bip141path = field(path);
+            DOM.bip44coin = DOM.bip49coin = DOM.bip84coin = field();
+            DOM.bip44account = field(parseInt(pathBits[3]));
+            DOM.bip44change = field(parseInt(pathBits[4]));
+            DOM.hardenedAddresses = DOM.useBip38 = option(false);
+            DOM.bitcoinCashAddressTypeContainer = DOM.litecoinLtubContainer = $();
+            DOM.bitcoinCashAddressType = option(true).val(
+                /:/.test(address) ? "cashaddr" : /^[CH]/.test(address) ? "bitpay" : "legacy");
+            // Some coins keep the network of the coin selected before them
+            network = libs.bitcoin.networks.bitcoin;
+            networks[networkIndex].onSelect();
+            adjustNetworkForSegwit();
+        }
+
+        // Every coin has the same key at the path, so calculate it only once
+        function getNode() {
+            var lib = isGRS() ? libs.groestlcoinjs : libs.bitcoin;
+            if (nodeLib !== lib) {
+                var rootPair = new lib.ECPair(page.root.keyPair.d, null, { network: network });
+                bip32RootKey = new lib.HDNode(rootPair, page.root.chainCode);
+                node = calcBip32ExtendedKey(path);
+                nodeLib = lib;
+            }
+            node.keyPair.network = network;
+            return node;
+        }
+
+        function calculate(networkIndex, semantics) {
+            try {
+                useStandIns(networkIndex, semantics);
+                bip32ExtendedKey = { derive: getNode };
+                var index = parseInt(pathBits[pathBits.length - 1]);
+                new TableRow(index, false, function(rowAddress, pubkey, privkey) {
+                    if (rowAddress === address) {
+                        keys = { pubkey: pubkey, privkey: privkey };
+                    }
+                });
+            }
+            catch (e) {
+                // This coin has no address of this type at this path
+            }
+            finally {
+                DOM = page.DOM;
+                network = page.network;
+                bip32RootKey = page.root;
+                bip32ExtendedKey = page.key;
+            }
+            return keys !== null;
+        }
+
+        networkIndexes.some(function(networkIndex) {
+            return ["", "p2wpkh", "p2wpkh-p2sh", "p2wsh", "p2wsh-p2sh"].some(function(semantics) {
+                return calculate(networkIndex, semantics);
+            });
+        });
+        return keys;
+    }
 
     init();
 

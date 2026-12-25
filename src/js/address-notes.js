@@ -55,7 +55,7 @@ var addressNotes = (function() {
         isLoading = false;
         walletId = getWalletId();
         DOM.body.removeClass("notes-loaded");
-        updateList();
+        addressNotesList.clear();
         var thisLoad = ++loadNumber;
         if (!DOM.checkbox.prop("checked")) {
             setStatus("");
@@ -156,7 +156,7 @@ var addressNotes = (function() {
     }
 
     function updateList() {
-        var keys = Object.keys(notes || {}).filter(function(key) {
+        var keys = Object.keys(notes).filter(function(key) {
             return !isBlank(notes[key]);
         });
         addressNotesList.show(keys.map(function(key) {

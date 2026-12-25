@@ -125,13 +125,32 @@ body.notes-loaded:not(.visual-privacy) .addresses .has-note {
 /* Fixed widths, so the columns line up in every coin's table */
 .notes-list table {
     table-layout: fixed;
-    overflow-wrap: break-word;
 }
 .notes-list th:nth-child(1) {
-    width: 34%;
+    width: 15%;
 }
 .notes-list th:nth-child(2) {
-    width: 22%;
+    width: 18%;
+}
+.notes-list th:nth-child(3) {
+    width: 20%;
+}
+.notes-list td > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+}
+.notes-list td span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.notes-list-copy {
+    flex: none;
+    margin-left: 8px;
+}
+.notes-list-hide-pubkey .notes-list-pubkey span,
+.notes-list-hide-privkey .notes-list-privkey span {
+    visibility: hidden;
 }
 .text-weight-normal {
     font-weight: normal !important;

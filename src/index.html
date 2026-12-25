@@ -935,7 +935,7 @@
                 <div class="row">
                     <div class="col-md-12">
                         <h2>Addresses with Notes</h2>
-                        <p>All notes of this wallet, read only. To change a note, edit it in Derived Addresses.</p>
+                        <p>All notes of this wallet, read only. To change a note, edit it in Derived Addresses. Keys are calculated from the wallet and never saved.</p>
                     </div>
                     <ul class="nav nav-tabs" role="tablist">
                         <li class="active">
@@ -1182,7 +1182,13 @@
                 <h3><span class="notes-list-coin"></span> <span class="notes-list-shared small"></span></h3>
                 <table class="table table-striped">
                     <thead>
-                        <tr><th>Note</th><th>Path</th><th>Address</th></tr>
+                        <tr>
+                            <th>Note</th>
+                            <th>Path</th>
+                            <th>Address</th>
+                            <th>Public Key <span class="small">(not saved)</span> <button type="button" class="notes-list-toggle" data-column="pubkey">Toggle</button></th>
+                            <th>Private Key <span class="small">(not saved)</span> <button type="button" class="notes-list-toggle" data-column="privkey">Toggle</button></th>
+                        </tr>
                     </thead>
                     <tbody class="monospace"></tbody>
                 </table>
