@@ -2,9 +2,69 @@
 
 A tool for converting BIP39 mnemonic phrases to addresses and private keys.
 
+This is a fork of [iancoleman/bip39](https://github.com/iancoleman/bip39). It
+adds notes for your addresses, and a separate tool that shows their balances.
+
+## What this fork adds
+
+* **Address notes** - Write a note next to any derived address, such as
+  "savings" or "donations". Notes are saved while you type, and are back the
+  next time you enter the same mnemonic. They are plain text files on your own
+  computer.
+* **Addresses with Notes** - A list of all addresses that have a note, grouped
+  by coin, as a table or CSV. The table also shows the public and private keys
+  and has copy buttons.
+* **Balances** - `balances.py` shows the balance and value of every address with
+  a note, including tokens, and the total. It needs no mnemonic or key.
+* **Bug fix** - BCH, SLP, HNS and TRX now work correctly if another coin, such
+  as DOGE, was selected before.
+
+Everything else works as in the original. More details are in [FORK.md](FORK.md).
+
+### Using address notes
+
+You need Python 3, and no other packages. Start the local server in the folder
+of this repository, then open http://127.0.0.1:8000
+
+```
+$ python notes_server.py
+```
+
+Enter a mnemonic and write in the Note column of the Derived Addresses table.
+Notes are kept in the folder `notes`. To use another folder, create it first:
+
+```
+$ python notes_server.py --notes-dir "/path/to/my-notes"
+```
+
+The mnemonic and the private keys are never saved and never sent to the server.
+
+### Showing balances
+
+```
+$ python balances.py --notes-dir "/path/to/my-notes" --currency usd
+```
+
+* Coins: BTC, LTC, DOGE, BCH, TRX, ETH, BSC, Arbitrum, Base, Optimism, Polygon
+  and Avalanche.
+* `--testnets` also lists the coins on test networks, which have no value.
+* `--coin BTC,ETH` checks only these coins.
+
+### Before you use it with real funds
+
+* Enter a real mnemonic only on a computer that is offline. Address notes work
+  offline too.
+* Notes are not encrypted. Anyone who can read the files learns which addresses
+  are yours.
+* `balances.py` sends your addresses to public services, which can tell that
+  they belong together.
+
 ## Online Version
 
 https://iancoleman.io/bip39/
+
+The online version and the releases below are those of the original project. They
+do not have the additions of this fork.
 
 ## Standalone offline version
 
@@ -29,7 +89,24 @@ import private keys into a wallet or supply someone with a list of addresses.
 
 The BIP32 keys can be used at [bip32.org](https://bip32.org) if desired.
 
+## Contributors
+
+* [Ian Coleman](https://github.com/iancoleman) - author of the original tool
+* [Rojar Smith](https://github.com/rojarsmith) - author of this fork
+* [Everyone who contributed to the original tool](https://github.com/iancoleman/bip39/graphs/contributors)
+
 ## Donations
+
+### This fork
+
+If the additions of this fork are useful to you, you can support Rojar Smith:
+
+| BTC | ETH |
+|---|---|
+| <img src="images/donate-btc.png" alt="QR code of the BTC address" width="160"> | <img src="images/donate-eth.png" alt="QR code of the ETH address" width="160"> |
+| `1Nnhd6SEqHcTwJupSSCo4oPj9wcZSTMW28` | `0xAF5e6b4a618238A9Bf202a78087f6F06351117e1` |
+
+### The original project
 
 Since this project is the efforts of many people, most of which don't appear in
 the obvious places like code or issues, donating to the project itself causes
