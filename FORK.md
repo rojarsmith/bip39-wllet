@@ -105,6 +105,7 @@ With "Load note database" on, the Derived Addresses table has a Note column. Not
 - Each wallet has its own file, `notes/address-notes-<id>.txt`. The id is a one-way hash of the root key, so a different passphrase means a different file. Changing how the id is calculated would disconnect existing files.
 - Each line is a path, an address and a note, separated by tabs. Only addresses with a note are listed, sorted by the numbers in the path.
 - A note is shown only if both path and address match, because options such as BIP38 change the address of a path.
+- EOS and FIO have account names instead of addresses, so their address is blank and only the path has to match.
 - Opening a wallet first copies its file to `notes/backups/` if it changed since the last copy. The latest 30 copies of each file are kept. To restore one, copy it over the original file.
 - If a file has a line the server cannot read, it reports the line number and leaves the file unchanged.
 - "Addresses with Notes", below Derived Addresses, is a read-only list of all notes of the wallet, grouped by coin, as a table or CSV.

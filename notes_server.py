@@ -27,7 +27,8 @@ MAX_NOTE = 1000
 
 WALLET_ID = re.compile(r"[0-9a-f]{16}")
 PATH = re.compile(r"m(?:/[0-9]{1,10}'?)+")
-ADDRESS = re.compile(r"[\x21-\x7e]{1,200}")
+# EOS and FIO have account names instead, so their addresses are blank
+ADDRESS = re.compile(r"[\x21-\x7e]{0,200}")
 CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
 
 

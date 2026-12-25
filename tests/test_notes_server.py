@@ -46,6 +46,18 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(self.store.load(ID),
                          {(RECEIVE + "0", "1abc"): "Caf\u00e9 deposit, main"})
 
+    def test_blank_address_is_told_apart_by_path(self):
+        eos, fio = "m/44'/194'/0'/0/0", "m/44'/235'/0'/0/0"
+        self.store.save(ID, fio, "", "fio")
+        self.store.save(ID, eos, "", "eos")
+        self.store.save(ID, RECEIVE + "0", "1abc", "btc")
+        self.assertEqual(self.file.read_text("utf-8"),
+                         RECEIVE + "0\t1abc\tbtc\n"
+                         + eos + "\t\teos\n" + fio + "\t\tfio\n")
+        self.store.save(ID, eos, "", "")
+        self.assertEqual(self.store.load(ID), {
+            (RECEIVE + "0", "1abc"): "btc", (fio, ""): "fio"})
+
     def test_sorts_paths_by_number_then_address(self):
         for path, address in [
                 ("m/84'/0'/0'/0/0", "a"), (RECEIVE + "10", "a"),
@@ -158,6 +170,13 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(raw), {"notes": [self.note()]})
 
+    def test_saves_and_loads_a_blank_address(self):
+        url = "/api/notes/" + ID
+        note = self.note(path="m/44'/194'/0'/0/0", address="")
+        self.assertEqual(self.request("PUT", url, note)[0], 200)
+        self.assertEqual(json.loads(self.request("GET", url)[1]),
+                         {"notes": [note]})
+
     def test_serves_the_page_but_not_the_notes(self):
         self.request("PUT", "/api/notes/" + ID, self.note())
         self.assertIn(b"Mnemonic Code", self.request("GET", "/")[1])
@@ -181,7 +200,7 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(status, 404, name)
         self.assertEqual(self.request("PUT", "/index.html", self.note())[0], 404)
         for data in [[], {}, self.note(path="x"), self.note(path="m/0\t1"),
-                     self.note(address="a b"), self.note(address=""),
+                     self.note(address="a b"), self.note(address=None),
                      self.note(note=None), self.note(note=5),
                      self.note(note="\ud800"), self.note(note="x" * 1001)]:
             status = self.request("PUT", "/api/notes/" + ID, data)[0]
