@@ -77,10 +77,10 @@ The repositories are reachable over HTTPS, but the full rebuild has not been tes
 
 ## Running and testing
 
-For development, start a local server and open `http://localhost:8000`:
+Start the local server and open `http://127.0.0.1:8000`. It serves `src` and stores address notes:
 
 ```powershell
-python -m http.server 8000 --bind 127.0.0.1 --directory src
+python notes_server.py
 ```
 
 Build the standalone offline file, `bip39-standalone.html`:
@@ -89,13 +89,32 @@ Build the standalone offline file, `bip39-standalone.html`:
 python compile.py
 ```
 
-Tests use Selenium; see `readme.md` for what to install. Chrome, the default, reads the local file directly. Firefox needs the server above to be running first.
+Test the notes server:
+
+```powershell
+python tests/test_notes_server.py
+```
+
+The page tests in `tests/spec/tests.js` use Selenium; see `readme.md` for what to install. Chrome, the default, reads the local file directly. Firefox needs the server above to be running first.
+
+## Address notes
+
+With "Load note database" on, the Derived Addresses table has a Note column. Notes load when a wallet is entered and save while typing.
+
+- `notes_server.py` stores the notes, because a web page cannot open files by itself. Without it, including in the standalone file, the Note column is hidden and everything else works as usual.
+- Each wallet has its own file, `notes/address-notes-<id>.txt`. The id is a one-way hash of the root key, so a different passphrase means a different file. Changing how the id is calculated would disconnect existing files.
+- Each line is a path, an address and a note, separated by tabs. Only addresses with a note are listed, sorted by the numbers in the path.
+- A note is shown only if both path and address match, because options such as BIP38 change the address of a path.
+- Opening a wallet first copies its file to `notes/backups/` if it changed since the last copy. The latest 30 copies of each file are kept. To restore one, copy it over the original file.
+- If a file has a line the server cannot read, it reports the line number and leaves the file unchanged.
+- The page code is in `src/js/address-notes.js`. `src/js/index.js` only calls it.
 
 ## Security
 
 - This tool handles mnemonics and private keys. Review unmerged upstream PRs and third-party code line by line before using them, especially changes to `bip39-libs.js`.
 - Test only with test mnemonics. Enter real mnemonics only while offline, in a standalone file you built yourself.
 - This repo is public. Never commit mnemonics, private keys or personal information.
+- Address notes are not encrypted. Anyone who can read the files learns which addresses are yours and what they are for. `.gitignore` excludes them; keep it that way.
 
 ## Release checklist
 

@@ -212,6 +212,16 @@
                             </div>
                         </div>
                         <div class="form-group">
+                            <div class="col-sm-2"></div>
+                            <div class="col-sm-10 checkbox">
+                                <label>
+                                    <input type="checkbox" class="load-notes" checked>
+                                    <span>Load note database</span>
+                                </label>
+                                <span class="load-notes-status text-muted"></span>
+                            </div>
+                        </div>
+                        <div class="form-group">
                             <label class="col-sm-2 control-label">Mnemonic Language</label>
                             <div class="col-sm-10 languages">
                                 <div class="form-control no-border">
@@ -869,6 +879,7 @@
                         <div class="col-md-12">
                             <table class="table table-striped">
                                 <thead>
+                                    <th class="note private-data">Note</th>
                                     <th>
                                         <div class="input-group">
                                             <span>Path</span>&nbsp;&nbsp;
@@ -1130,6 +1141,7 @@
 
         <script type="text/template" id="address-row-template">
             <tr>
+                <td class="note private-data"><input type="text" class="form-control input-sm" maxlength="1000" autocomplete="off" spellcheck="false"></td>
                 <td class="index"><span></span></td>
                 <td class="address"><span data-show-qr></span></td>
                 <td class="pubkey"><span data-show-qr></span></td>
@@ -1161,6 +1173,7 @@
         <script src="js/wordlist_portuguese.js"></script>
         <script src="js/jsbip39.js"></script>
         <script src="js/entropy.js"></script>
+        <script src="js/address-notes.js"></script>
         <script src="js/index.js"></script>
     </body>
 </html>

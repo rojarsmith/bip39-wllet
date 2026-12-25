@@ -1,0 +1,206 @@
+# Usage: python tests/test_notes_server.py
+
+import json
+import sys
+import tempfile
+import threading
+import unittest
+from http.client import HTTPConnection
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import notes_server
+from notes_server import NotesFileError, NotesServer, NotesStore
+
+ID = "731d54151a3e1dd5"
+OTHER_ID = "44b22605746f768f"
+RECEIVE = "m/44'/0'/0'/0/"
+
+
+class StoreTest(unittest.TestCase):
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name) / "notes"
+        self.store = NotesStore(self.folder)
+        self.file = self.folder / ("address-notes-%s.txt" % ID)
+
+    def write(self, raw):
+        self.folder.mkdir(exist_ok=True)
+        self.file.write_bytes(raw)
+
+    def backups(self):
+        return sorted((self.folder / "backups").glob("*.txt"))
+
+    def test_loading_or_clearing_does_not_create_files(self):
+        self.assertEqual(self.store.load(ID), {})
+        self.store.save(ID, RECEIVE + "0", "1abc", "  ")
+        self.assertFalse(self.folder.exists())
+
+    def test_saves_one_line_per_note(self):
+        self.store.save(ID, RECEIVE + "0", "1abc", "Caf\u00e9 deposit, main")
+        self.assertEqual(self.file.read_bytes().decode("utf-8"),
+                         "m/44'/0'/0'/0/0\t1abc\tCaf\u00e9 deposit, main\n")
+        self.assertEqual(self.store.load(ID),
+                         {(RECEIVE + "0", "1abc"): "Caf\u00e9 deposit, main"})
+
+    def test_sorts_paths_by_number_then_address(self):
+        for path, address in [
+                ("m/84'/0'/0'/0/0", "a"), (RECEIVE + "10", "a"),
+                (RECEIVE + "2", "b"), (RECEIVE + "2", "a"),
+                ("m/44'/0'/0'/1/0", "a"), ("m/44'/0'/0'/0", "a"),
+                (RECEIVE + "2'", "a")]:
+            self.store.save(ID, path, address, "note")
+        lines = self.file.read_text("utf-8").splitlines()
+        self.assertEqual([line.split("\t")[:2] for line in lines], [
+            ["m/44'/0'/0'/0", "a"], [RECEIVE + "2", "a"], [RECEIVE + "2", "b"],
+            [RECEIVE + "2'", "a"], [RECEIVE + "10", "a"],
+            ["m/44'/0'/0'/1/0", "a"], ["m/84'/0'/0'/0/0", "a"]])
+
+    def test_blank_note_removes_the_line(self):
+        self.store.save(ID, RECEIVE + "0", "1abc", "one")
+        self.store.save(ID, RECEIVE + "1", "1def", "two")
+        self.store.save(ID, RECEIVE + "0", "1abc", "")
+        self.assertEqual(self.store.load(ID), {(RECEIVE + "1", "1def"): "two"})
+
+    def test_line_breaks_and_tabs_cannot_add_lines(self):
+        self.store.save(ID, RECEIVE + "0", "1abc", "a\tb\r\nc\u2028d")
+        self.assertEqual(self.file.read_text("utf-8"),
+                         RECEIVE + "0\t1abc\ta b c d\n")
+
+    def test_wallets_have_separate_files(self):
+        self.store.save(ID, RECEIVE + "0", "1abc", "one")
+        self.assertEqual(self.store.load(OTHER_ID), {})
+
+    def test_keeps_edits_made_in_a_text_editor(self):
+        self.store.save(ID, RECEIVE + "0", "1abc", "one")
+        self.write(b"\xef\xbb\xbfm/0\t1abc\tedited\r\n\r\nm/1\t1def\r\n")
+        self.store.save(ID, "m/2", "1ghi", "new")
+        self.assertEqual(self.store.load(ID), {
+            ("m/0", "1abc"): "edited", ("m/1", "1def"): "",
+            ("m/2", "1ghi"): "new"})
+
+    def test_unreadable_file_is_backed_up_and_left_alone(self):
+        for raw in [b"my own text\n", b"m/0\t1abc\ta\nm/0\t1abc\tb\n",
+                    b"m/0\t1abc\t\xff\xfe\n"]:
+            self.write(raw)
+            with self.assertRaises(NotesFileError):
+                self.store.load(ID)
+            with self.assertRaises(NotesFileError):
+                self.store.save(ID, "m/2", "1ghi", "new")
+            self.assertEqual(self.file.read_bytes(), raw)
+            self.assertEqual(self.backups()[-1].read_bytes(), raw)
+
+    def test_backs_up_only_when_the_file_changed(self):
+        self.store.save(ID, "m/0", "1abc", "one")
+        self.store.load(ID)
+        self.store.load(ID)
+        self.assertEqual(len(self.backups()), 1)
+        self.store.save(ID, "m/0", "1abc", "two")
+        self.assertIn(b"one", self.backups()[-1].read_bytes())
+        self.store.load(ID)
+        self.assertEqual(len(self.backups()), 2)
+
+    def test_keeps_the_latest_backups_of_each_wallet(self):
+        self.store.save(OTHER_ID, "m/0", "1abc", "other")
+        self.store.load(OTHER_ID)
+        for i in range(notes_server.MAX_BACKUPS + 5):
+            self.store.save(ID, "m/0", "1abc", "version %d" % i)
+            self.store.load(ID)
+        kept = [f.read_text("utf-8") for f in self.backups() if ID in f.name]
+        self.assertEqual(len(kept), notes_server.MAX_BACKUPS)
+        self.assertIn("version 5\n", kept[0])
+        self.assertIn("version 34\n", kept[-1])
+        self.assertEqual(len(self.backups()), notes_server.MAX_BACKUPS + 1)
+
+
+class ServerTest(unittest.TestCase):
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name) / "notes"
+        self.server = NotesServer(0, self.folder)
+        self.port = self.server.server_address[1]
+        thread = threading.Thread(target=self.server.serve_forever)
+        thread.start()
+        self.addCleanup(thread.join)
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        original = notes_server.Handler.log_message
+        notes_server.Handler.log_message = lambda *args: None
+        self.addCleanup(
+            setattr, notes_server.Handler, "log_message", original)
+
+    def request(self, method, path, data=None, headers=None):
+        connection = HTTPConnection("127.0.0.1", self.port, timeout=10)
+        sent = {"X-Address-Notes": "1"}
+        sent.update(headers or {})
+        sent = {name: value for name, value in sent.items() if value}
+        body = None if data is None else json.dumps(data)
+        connection.request(method, path, body, sent)
+        response = connection.getresponse()
+        raw = response.read()
+        connection.close()
+        return response.status, raw
+
+    def note(self, **changes):
+        return dict({"path": "m/0", "address": "1abc", "note": "one"},
+                    **changes)
+
+    def test_saves_and_loads(self):
+        url = "/api/notes/" + ID
+        self.assertEqual(self.request("GET", "/api/notes")[0], 200)
+        self.assertEqual(self.request("PUT", url, self.note())[0], 200)
+        status, raw = self.request("GET", url)
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(raw), {"notes": [self.note()]})
+
+    def test_serves_the_page_but_not_the_notes(self):
+        self.request("PUT", "/api/notes/" + ID, self.note())
+        self.assertIn(b"Mnemonic Code", self.request("GET", "/")[1])
+        for path in ["/notes/", "/../notes/address-notes-%s.txt" % ID,
+                     "/notes_server.py", "/%2e%2e/notes_server.py"]:
+            self.assertEqual(self.request("GET", path)[0], 404, path)
+
+    def test_refuses_other_web_sites(self):
+        url = "/api/notes/" + ID
+        for headers in [{"Origin": "https://example.com"}, {"Origin": "null"},
+                        {"Host": "example.com:%d" % self.port},
+                        {"X-Address-Notes": None}]:
+            for method, data in [("GET", None), ("PUT", self.note())]:
+                status = self.request(method, url, data, headers)[0]
+                self.assertEqual(status, 403, headers)
+        self.assertFalse(self.folder.exists())
+
+    def test_refuses_invalid_requests(self):
+        for name in ["", "../../x", ID + "0", ID.upper(), "..%2f" + ID, "x" * 16]:
+            status = self.request("PUT", "/api/notes/" + name, self.note())[0]
+            self.assertEqual(status, 404, name)
+        self.assertEqual(self.request("PUT", "/index.html", self.note())[0], 404)
+        for data in [[], {}, self.note(path="x"), self.note(path="m/0\t1"),
+                     self.note(address="a b"), self.note(address=""),
+                     self.note(note=None), self.note(note=5),
+                     self.note(note="\ud800"), self.note(note="x" * 1001)]:
+            status = self.request("PUT", "/api/notes/" + ID, data)[0]
+            self.assertEqual(status, 400, data)
+        self.assertEqual(self.request(
+            "PUT", "/api/notes/" + ID, self.note(note="x" * 70000))[0], 413)
+        self.assertFalse(self.folder.exists())
+
+    def test_reports_an_unreadable_file(self):
+        self.folder.mkdir()
+        (self.folder / ("address-notes-%s.txt" % ID)).write_bytes(b"text\n")
+        status, raw = self.request("GET", "/api/notes/" + ID)
+        self.assertEqual(status, 409)
+        self.assertIn("line 1", json.loads(raw)["error"])
+
+    def test_refuses_a_port_that_is_in_use(self):
+        with self.assertRaises(OSError):
+            NotesServer(self.port, self.folder)
+
+
+if __name__ == "__main__":
+    unittest.main()

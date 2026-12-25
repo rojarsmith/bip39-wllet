@@ -193,6 +193,7 @@
         hideValidationError();
         populateNetworkSelect();
         populateClientSelect();
+        addressNotes.init(updateCsv);
     }
 
     // Event handlers
@@ -575,6 +576,7 @@
     function calcForDerivationPath() {
         clearDerivedKeys();
         clearAddressesList();
+        addressNotes.setWallet(bip32RootKey);
         showPending();
         // Don't show segwit if it's selected but network doesn't support it
         if (segwitSelected() && !networkHasSegwit()) {
@@ -1629,6 +1631,7 @@
         if (!showPrivKey) {
             privkeyCell.addClass("invisible");
         }
+        addressNotes.addRow(row, indexText, address);
         DOM.addresses.append(row);
         var rowShowQrEls = row.find("[data-show-qr]");
         setQrEvents(rowShowQrEls);
@@ -2266,11 +2269,11 @@
     }
 
     function updateCsv() {
-        var tableCsv = "path,address,public key,private key\n";
+        var tableCsv = "path,address,public key,private key" + addressNotes.csvHeading() + "\n";
         var rows = DOM.addresses.find("tr");
         for (var i=0; i<rows.length; i++) {
             var row = $(rows[i]);
-            var cells = row.find("td");
+            var cells = row.find("td").not(".note");
             for (var j=0; j<cells.length; j++) {
                 var cell = $(cells[j]);
                 if (!cell.children().hasClass("invisible")) {
@@ -2280,7 +2283,7 @@
                     tableCsv = tableCsv + ",";
                 }
             }
-            tableCsv = tableCsv + "\n";
+            tableCsv = tableCsv + addressNotes.csvField(row) + "\n";
         }
         DOM.csv.val(tableCsv);
     }

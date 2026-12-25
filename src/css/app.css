@@ -106,6 +106,16 @@ body {
 .visual-privacy .private-data {
     display: none;
 }
+body:not(.notes-loaded) .note {
+    display: none;
+}
+.note input {
+    min-width: 160px;
+}
+.note-unsaved input {
+    border-color: #A94442;
+    background-color: #F2DEDE;
+}
 .text-weight-normal {
     font-weight: normal !important;
 }
