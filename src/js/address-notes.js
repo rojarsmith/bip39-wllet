@@ -140,6 +140,12 @@ var addressNotes = (function() {
 
     function showNote(row) {
         row.find(".note input").val(getNote(row));
+        highlightRow(row);
+    }
+
+    // A note of only spaces is not stored, so it does not count
+    function highlightRow(row) {
+        row.toggleClass("has-note", $.trim(getNote(row)) !== "");
     }
 
     function noteChanged() {
@@ -152,6 +158,7 @@ var addressNotes = (function() {
         };
         var key = getKey(change.path, change.address);
         notes[key] = change.note;
+        highlightRow(row);
         unsaved[walletId + "\t" + key] = change;
         saveIn(SAVE_DELAY);
     }

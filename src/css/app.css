@@ -112,6 +112,10 @@ body:not(.notes-loaded) .note {
 .note input {
     min-width: 160px;
 }
+/* Only while the Note column is visible */
+body.notes-loaded:not(.visual-privacy) .addresses .has-note {
+    background-color: #FFF6D6;
+}
 .note-unsaved input {
     border-color: #A94442;
     background-color: #F2DEDE;
