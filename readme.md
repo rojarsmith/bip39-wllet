@@ -99,11 +99,12 @@ The BIP32 keys can be used at [bip32.org](https://bip32.org) if desired.
 
 ### This fork
 
-If the additions of this fork are useful to you, you can support Rojar Smith:
+If the additions of this fork are useful to you, you can support Rojar Smith.
+Scan a code with your phone or wallet app, or copy the address:
 
 | BTC | ETH |
 |---|---|
-| <img src="images/donate-btc.png" alt="QR code of the BTC address" width="160"> | <img src="images/donate-eth.png" alt="QR code of the ETH address" width="160"> |
+| <img src="images/donate-btc.png" alt="QR code to send BTC" width="160"> | <img src="images/donate-eth.png" alt="QR code to send ETH" width="160"> |
 | `1Nnhd6SEqHcTwJupSSCo4oPj9wcZSTMW28` | `0xAF5e6b4a618238A9Bf202a78087f6F06351117e1` |
 
 ### The original project
