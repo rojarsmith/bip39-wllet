@@ -125,12 +125,15 @@ With "Load note database" on, the Derived Addresses table has a Note column. Not
 python balances.py --notes-dir "D:\my-notes" --currency usd
 ```
 
-- Supported: BTC, LTC, DOGE, ETH, BSC, BCH, TRX and BTC testnets. Other notes are listed as not checked. ETH notes are checked on BSC too, because both use the same addresses.
-- It also finds the tokens of ETH, BSC and TRX addresses. A token counts only if it has a price and at least 10,000 USD of it was traded in the last 24 hours, because anybody can send out worthless tokens with a high price. The other tokens are listed, but not counted.
+- Supported: BTC, LTC, DOGE, BCH, TRX, ETH, BSC, Arbitrum, Base, Optimism, Polygon and Avalanche. Other notes are listed as not checked.
+- An ETH address is also valid on BSC and the five networks after it, so ETH notes are checked on all of them. These networks are shown only if something is there.
+- `--testnets` also checks test networks: Testnet3, Testnet4 and Signet for BTC, Sepolia and Hoodi for ETH, BSC Testnet, and Shasta and Nile for TRX. Their coins have no value, so they are listed separately and are not in the total. Their tokens are not shown.
+- It also finds the tokens of ETH, TRX and the networks that share ETH addresses. A token counts only if it has a price and at least 10,000 USD of it was traded in the last 24 hours, because anybody can send out worthless tokens with a high price. The other tokens are listed, but not counted.
+- Arbitrum, Base, Optimism, Polygon and Avalanche have no free service that lists all tokens of an address. The tool asks a node for the balance of every token that CoinGecko knows on that network. Tokens it does not know are not shown.
 - An address that could not be checked is shown as "not available", never as 0, and the total is marked as incomplete.
 - Not included: addresses without a note, unconfirmed payments, and staked or lent coins. A BCH address noted in two formats counts twice.
-- `--coin BTC,ETH` and `--wallet 731d` check only some notes. `--server BTC=URL` asks your own server instead of the public ones.
-- The services are listed in `COINS`. If one fails, the next one is asked. Prices come from CoinGecko, Ethplorer and DefiLlama. Of these, only Ethplorer gets addresses, because it also gives the ETH and BSC balances.
+- `--coin BTC,ETH` and `--wallet 731d` check only some notes. `--coin` also leaves out networks: `--coin ETH` does not ask BSC or Arbitrum. `--server BTC=URL` asks your own server instead of the public ones.
+- The services are listed in `COINS`. If one fails, the next one is asked. Prices come from CoinGecko, Ethplorer and DefiLlama. Of these, only Ethplorer gets addresses, because it also gives the ETH and BSC balances. The other two learn only which tokens to price.
 
 ## Security
 
