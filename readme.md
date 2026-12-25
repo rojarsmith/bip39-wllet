@@ -107,6 +107,8 @@ Scan a code with your phone or wallet app, or copy the address:
 | <img src="images/donate-btc.png" alt="QR code to send BTC" width="160"> | <img src="images/donate-eth.png" alt="QR code to send ETH" width="160"> |
 | `1Nnhd6SEqHcTwJupSSCo4oPj9wcZSTMW28` | `0xAF5e6b4a618238A9Bf202a78087f6F06351117e1` |
 
+You can also use PayPal: [paypal.me/rojarsmith](https://paypal.me/rojarsmith)
+
 ### The original project
 
 Since this project is the efforts of many people, most of which don't appear in
