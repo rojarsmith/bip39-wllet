@@ -101,13 +101,15 @@ The page tests in `tests/spec/tests.js` use Selenium; see `readme.md` for what t
 
 With "Load note database" on, the Derived Addresses table has a Note column. Notes load when a wallet is entered and save while typing.
 
-- `notes_server.py` stores the notes, because a web page cannot open files by itself. Without it, including in the standalone file, the Note column is hidden and everything else works as usual.
+- `notes_server.py` stores the notes, because a web page cannot open files by itself. Without it, including in the standalone file, the Note column and the list below are hidden and everything else works as usual.
 - Each wallet has its own file, `notes/address-notes-<id>.txt`. The id is a one-way hash of the root key, so a different passphrase means a different file. Changing how the id is calculated would disconnect existing files.
 - Each line is a path, an address and a note, separated by tabs. Only addresses with a note are listed, sorted by the numbers in the path.
 - A note is shown only if both path and address match, because options such as BIP38 change the address of a path.
 - Opening a wallet first copies its file to `notes/backups/` if it changed since the last copy. The latest 30 copies of each file are kept. To restore one, copy it over the original file.
 - If a file has a line the server cannot read, it reports the line number and leaves the file unchanged.
-- The page code is in `src/js/address-notes.js`. `src/js/index.js` only calls it.
+- "Addresses with Notes", below Derived Addresses, is a read-only list of all notes of the wallet, grouped by coin, as a table or CSV.
+- The files do not record the coin, so the list uses the coin number in the path. Coins that share a number share a section, such as ETH and BSC or all testnets. Paths without a coin number, such as `m/0/0`, are listed last.
+- The page code is in `src/js/address-notes.js` and `src/js/address-notes-list.js`. `src/js/index.js` only calls it. The list reads each coin's number from its `setHdCoin(...)` call in `src/js/index.js`; if upstream changes those calls, sections are titled "Coin 2" instead of "LTC - Litecoin".
 
 ## Security
 

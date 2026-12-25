@@ -931,6 +931,35 @@
 
             <hr>
 
+            <div class="notes-list private-data">
+                <div class="row">
+                    <div class="col-md-12">
+                        <h2>Addresses with Notes</h2>
+                        <p>All notes of this wallet, read only. To change a note, edit it in Derived Addresses.</p>
+                    </div>
+                    <ul class="nav nav-tabs" role="tablist">
+                        <li class="active">
+                            <a href="#notes-list-table" role="tab" data-toggle="tab">Table</a>
+                        </li>
+                        <li>
+                            <a href="#notes-list-csv" role="tab" data-toggle="tab">CSV</a>
+                        </li>
+                    </ul>
+                    <div class="tab-content">
+                        <div id="notes-list-table" class="tab-pane active">
+                            <div class="col-md-12 notes-list-sections"></div>
+                        </div>
+                        <div id="notes-list-csv" class="tab-pane">
+                            <div class="col-md-12">
+                                <textarea class="notes-list-csv form-control" rows="15" readonly autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <hr>
+            </div>
+
             <div class="row">
                 <div class="col-md-12">
                     <h2>More info</h2>
@@ -1148,6 +1177,17 @@
                 <td class="privkey private-data"><span data-show-qr></span></td>
             </tr>
         </script>
+        <script type="text/template" id="notes-list-section-template">
+            <div>
+                <h3><span class="notes-list-coin"></span> <span class="notes-list-shared small"></span></h3>
+                <table class="table table-striped">
+                    <thead>
+                        <tr><th>Note</th><th>Path</th><th>Address</th></tr>
+                    </thead>
+                    <tbody class="monospace"></tbody>
+                </table>
+            </div>
+        </script>
         <script src="js/jquery-3.2.1.js"></script>
         <script src="js/bootstrap.js"></script>
         <script src="js/bip39-libs.js"></script>
@@ -1173,6 +1213,7 @@
         <script src="js/wordlist_portuguese.js"></script>
         <script src="js/jsbip39.js"></script>
         <script src="js/entropy.js"></script>
+        <script src="js/address-notes-list.js"></script>
         <script src="js/address-notes.js"></script>
         <script src="js/index.js"></script>
     </body>

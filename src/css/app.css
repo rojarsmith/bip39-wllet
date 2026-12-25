@@ -95,7 +95,8 @@ body {
     top: 5px;
     right: 5px;
 }
-.csv {
+.csv,
+.notes-list-csv {
     margin-top: 20px;
     margin-bottom: 20px;
     white-space: pre;
@@ -106,7 +107,8 @@ body {
 .visual-privacy .private-data {
     display: none;
 }
-body:not(.notes-loaded) .note {
+body:not(.notes-loaded) .note,
+body:not(.notes-loaded) .notes-list {
     display: none;
 }
 .note input {
@@ -119,6 +121,17 @@ body.notes-loaded:not(.visual-privacy) .addresses .has-note {
 .note-unsaved input {
     border-color: #A94442;
     background-color: #F2DEDE;
+}
+/* Fixed widths, so the columns line up in every coin's table */
+.notes-list table {
+    table-layout: fixed;
+    overflow-wrap: break-word;
+}
+.notes-list th:nth-child(1) {
+    width: 34%;
+}
+.notes-list th:nth-child(2) {
+    width: 22%;
 }
 .text-weight-normal {
     font-weight: normal !important;

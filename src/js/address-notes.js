@@ -39,7 +39,8 @@ var addressNotes = (function() {
         load();
     }
 
-    // Call when the root key may have changed, before rows are added
+    // Call when the root key may have changed, before rows are added, and with
+    // null when the wallet is cleared
     function setWallet(newRootKey) {
         rootKey = newRootKey;
         var isReady = notes !== null || isLoading;
@@ -54,6 +55,7 @@ var addressNotes = (function() {
         isLoading = false;
         walletId = getWalletId();
         DOM.body.removeClass("notes-loaded");
+        updateList();
         var thisLoad = ++loadNumber;
         if (!DOM.checkbox.prop("checked")) {
             setStatus("");
@@ -87,6 +89,7 @@ var addressNotes = (function() {
             DOM.rows.find("tr").each(function() {
                 showNote($(this));
             });
+            updateList();
             DOM.body.addClass("notes-loaded");
             setStatus(answer.notes.length + " loaded from address-notes-" + walletId + ".txt");
             if (DOM.rows.find("tr").length > 0) {
@@ -143,9 +146,23 @@ var addressNotes = (function() {
         highlightRow(row);
     }
 
-    // A note of only spaces is not stored, so it does not count
     function highlightRow(row) {
-        row.toggleClass("has-note", $.trim(getNote(row)) !== "");
+        row.toggleClass("has-note", !isBlank(getNote(row)));
+    }
+
+    // A note of only spaces is not stored, so it does not count
+    function isBlank(note) {
+        return $.trim(note) === "";
+    }
+
+    function updateList() {
+        var keys = Object.keys(notes || {}).filter(function(key) {
+            return !isBlank(notes[key]);
+        });
+        addressNotesList.show(keys.map(function(key) {
+            var parts = key.split("\t");
+            return { path: parts[0], address: parts[1], note: notes[key] };
+        }));
     }
 
     function noteChanged() {
@@ -159,6 +176,7 @@ var addressNotes = (function() {
         var key = getKey(change.path, change.address);
         notes[key] = change.note;
         highlightRow(row);
+        updateList();
         unsaved[walletId + "\t" + key] = change;
         saveIn(SAVE_DELAY);
     }
@@ -243,14 +261,7 @@ var addressNotes = (function() {
     }
 
     function csvField(row) {
-        if (notes === null) {
-            return "";
-        }
-        var note = getNote(row);
-        if (/[",\r\n]/.test(note)) {
-            note = '"' + note.replace(/"/g, '""') + '"';
-        }
-        return "," + note;
+        return notes === null ? "" : "," + addressNotesList.quoteCsv(getNote(row));
     }
 
     return {

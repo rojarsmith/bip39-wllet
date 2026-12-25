@@ -193,6 +193,7 @@
         hideValidationError();
         populateNetworkSelect();
         populateClientSelect();
+        addressNotesList.init(networks, setQrEvents);
         addressNotes.init(updateCsv);
     }
 
@@ -265,6 +266,7 @@
         bip32RootKey = null;
         bip32ExtendedKey = null;
         clearAddressesList();
+        addressNotes.setWallet(null);
         showPending();
         if (phraseChangeTimeoutEvent != null) {
             clearTimeout(phraseChangeTimeoutEvent);
@@ -418,6 +420,7 @@
         DOM.passphrase.val("");
         DOM.rootKey.val("");
         clearAddressesList();
+        addressNotes.setWallet(null);
         clearDerivedKeys();
         seed = null;
         if (seedChangedTimeoutEvent != null) {
@@ -1573,6 +1576,7 @@
 
     function clearDisplay() {
         clearAddressesList();
+        addressNotes.setWallet(null);
         clearKeys();
         hideValidationError();
     }
