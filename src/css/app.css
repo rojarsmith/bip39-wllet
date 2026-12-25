@@ -148,6 +148,9 @@ body.notes-loaded:not(.visual-privacy) .addresses .has-note {
     flex: none;
     margin-left: 8px;
 }
+.notes-list-files {
+    overflow-wrap: anywhere;
+}
 .notes-list-hide-pubkey .notes-list-pubkey span,
 .notes-list-hide-privkey .notes-list-privkey span {
     visibility: hidden;

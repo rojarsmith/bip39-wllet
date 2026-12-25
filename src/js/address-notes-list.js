@@ -8,6 +8,7 @@ var addressNotesList = (function() {
     var NO_COIN = Infinity;     // Sorts after every coin number
     var TESTNET = 1;
     var NO_KEYS = {};           // Searched for, but not found
+    var FILE_USES = { notes: "Notes of this wallet", backup: "Latest backup" };
 
     var DOM = {};
     var networks = [];
@@ -30,6 +31,7 @@ var addressNotesList = (function() {
         DOM.block = $(".notes-list");
         DOM.sections = $(".notes-list-sections");
         DOM.csv = $(".notes-list-csv");
+        DOM.files = $(".notes-list-files");
         DOM.network = $(".network");
         DOM.template = $("#notes-list-section-template");
         // index.js has each coin number only inside the coin's onSelect
@@ -181,6 +183,19 @@ var addressNotesList = (function() {
         DOM.csv.val("coin,path,address,note\n" + lines.join(""));
     }
 
+    // Each file has a use and a name. There are none before the first note, and
+    // no list at all if notes_server.py was started before an update.
+    function showFiles(files) {
+        var lines = (files || []).map(function(file) {
+            return $("<li>").text(FILE_USES[file.use] + ": ").append($("<code>").text(file.name));
+        });
+        if (lines.length === 0) {
+            var reason = files ? "None yet. The first note creates one." : "Restart notes_server.py to see them.";
+            lines.push($("<li>").text(reason));
+        }
+        DOM.files.empty().append(lines);
+    }
+
     function getCoin(path) {
         var match = COIN_PATH.exec(path);
         return match ? Number(match[1]) : NO_COIN;
@@ -226,6 +241,7 @@ var addressNotesList = (function() {
         init: init,
         clear: clear,
         show: show,
+        showFiles: showFiles,
         quoteCsv: quoteCsv,
     };
 

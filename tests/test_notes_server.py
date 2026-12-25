@@ -178,14 +178,31 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.request("PUT", url, self.note())[0], 200)
         status, raw = self.request("GET", url)
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(raw), {"notes": [self.note()]})
+        self.assertEqual(json.loads(raw)["notes"], [self.note()])
 
     def test_saves_and_loads_a_blank_address(self):
         url = "/api/notes/" + ID
         note = self.note(path="m/44'/194'/0'/0/0", address="")
         self.assertEqual(self.request("PUT", url, note)[0], 200)
-        self.assertEqual(json.loads(self.request("GET", url)[1]),
-                         {"notes": [note]})
+        self.assertEqual(json.loads(self.request("GET", url)[1])["notes"],
+                         [note])
+
+    def test_lists_the_files_used_for_the_wallet(self):
+        def files(method, wallet_id, data=None):
+            raw = self.request(method, "/api/notes/" + wallet_id, data)[1]
+            return json.loads(raw)["files"]
+
+        file = self.folder / ("address-notes-%s.txt" % ID)
+        notes = {"use": "notes", "name": str(file)}
+        self.assertEqual(files("GET", ID), [])
+        self.assertEqual(files("PUT", ID, self.note()), [notes])
+        for text in ["two", "three"]:
+            listed = files("GET", ID)
+            latest = max((self.folder / "backups").iterdir())
+            self.assertEqual(
+                listed, [notes, {"use": "backup", "name": str(latest)}])
+            files("PUT", ID, self.note(note=text))
+        self.assertEqual(files("GET", OTHER_ID), [])
 
     def test_serves_the_page_but_not_the_notes(self):
         self.request("PUT", "/api/notes/" + ID, self.note())

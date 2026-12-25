@@ -90,6 +90,7 @@ var addressNotes = (function() {
                 showNote($(this));
             });
             updateList();
+            addressNotesList.showFiles(answer.files);
             DOM.body.addClass("notes-loaded");
             setStatus(answer.notes.length + " loaded from address-notes-" + walletId + ".txt");
             if (DOM.rows.find("tr").length > 0) {
@@ -198,7 +199,11 @@ var addressNotes = (function() {
                 path: change.path,
                 address: change.address,
                 note: change.note,
-            }).then(function() {
+            }).then(function(answer) {
+                // The first note of a wallet creates its file
+                if (change.walletId === walletId) {
+                    addressNotesList.showFiles(answer.files);
+                }
                 // If the note was edited again meanwhile, that change is next
                 if (unsaved[id] === change) {
                     delete unsaved[id];

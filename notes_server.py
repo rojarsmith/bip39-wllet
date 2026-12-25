@@ -109,6 +109,14 @@ class NotesStore:
             if notes != before:
                 self._write(self._file(wallet_id), format_notes(notes))
 
+    def files(self, wallet_id):
+        """List the files used for this wallet: its notes and latest backup."""
+        with self.lock:
+            files = [("notes", self._file(wallet_id))]
+            files += [("backup", file)
+                      for file in self._list_backups(wallet_id)[-1:]]
+            return [(use, file) for use, file in files if file.exists()]
+
     def _file(self, wallet_id):
         return self.directory / ("address-notes-%s.txt" % wallet_id)
 
@@ -132,13 +140,15 @@ class NotesStore:
             os.fsync(f.fileno())
         os.replace(temporary, file)
 
+    def _list_backups(self, wallet_id):
+        return sorted(self.backups.glob("address-notes-%s-*.txt" % wallet_id))
+
     def _back_up(self, wallet_id):
         try:
             raw = self._file(wallet_id).read_bytes()
         except FileNotFoundError:
             return
-        existing = sorted(
-            self.backups.glob("address-notes-%s-*.txt" % wallet_id))
+        existing = self._list_backups(wallet_id)
         if existing and existing[-1].read_bytes() == raw:
             return
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
@@ -226,9 +236,11 @@ class Handler(SimpleHTTPRequestHandler):
     def _load(self, body):
         if self.path == API:
             return {"ready": True}
-        notes = self.server.store.load(self._wallet_id())
+        wallet_id = self._wallet_id()
+        notes = self.server.store.load(wallet_id)
         return {"notes": [{"path": path, "address": address, "note": note}
-                          for (path, address), note in notes.items()]}
+                          for (path, address), note in notes.items()],
+                "files": self._list_files(wallet_id)}
 
     def _save(self, body):
         wallet_id = self._wallet_id()
@@ -243,7 +255,11 @@ class Handler(SimpleHTTPRequestHandler):
         if not valid:
             raise RequestError(400, "Invalid path, address or note")
         self.server.store.save(wallet_id, path, address, note)
-        return {"saved": True}
+        return {"saved": True, "files": self._list_files(wallet_id)}
+
+    def _list_files(self, wallet_id):
+        return [{"use": use, "name": str(file)}
+                for use, file in self.server.store.files(wallet_id)]
 
 
 class NotesServer(ThreadingHTTPServer):

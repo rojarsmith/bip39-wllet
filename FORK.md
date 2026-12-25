@@ -112,6 +112,7 @@ With "Load note database" on, the Derived Addresses table has a Note column. Not
 - Opening a wallet first copies its file to `backups` in the same folder if it changed since the last copy. The latest 30 copies of each file are kept. To restore one, copy it over the original file.
 - If a file has a line the server cannot read, it reports the line number and leaves the file unchanged.
 - "Addresses with Notes", below Derived Addresses, is a read-only list of all notes of the wallet, grouped by coin, as a table or CSV.
+- "Files used", below that list, shows the full path of the wallet's note file and of its latest backup.
 - The table also shows the public and private key of each address. They are calculated in the page, never sent to `notes_server.py`, and are not in the note files or the CSV. A key is shown only if its path gives exactly the noted address, so notes made with BIP38 on show "Not available".
 - `findKeys` in `src/js/index.js` gets these keys by running the row calculation of Derived Addresses for the note's coin. A coin added by upstream works without extra code. If the calculation starts using another field of the page, add a stand-in for it in `findKeys`.
 - The files do not record the coin, so the list uses the coin number in the path. Coins that share a number share a section, such as ETH and BSC or all testnets. Paths without a coin number, such as `m/0/0`, are listed last.
