@@ -2,14 +2,21 @@
 
 Usage: python balances.py [--notes-dir FOLDER] [--coin BTC,ETH] [--wallet ID]
                           [--currency usd] [--testnets] [--server BTC=URL]
+                          [--html]
 
 It only reads the note files and needs no mnemonic or key. It sends the
 addresses, and nothing else from the files, to the public services in COINS.
 Those services learn your IP address and that the addresses belong together.
 Use --server to ask your own node instead.
+
+--html also saves the report as a web page, one file for each time. The page
+loads nothing from the internet.
 """
 
 import argparse
+import base64
+import hashlib
+import html
 import http.client
 import json
 import re
@@ -20,6 +27,7 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+import webbrowser
 from collections import namedtuple
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -54,6 +62,8 @@ TRY_AGGREGATE = "0xbce38bd7"
 BALANCE_OF = "70a08231"
 DECIMALS = "313ce567"
 
+TEMPLATE = ROOT / "balances_report.html"
+
 COINGECKO = "https://api.coingecko.com/api/v3"
 LLAMA = "https://coins.llama.fi/prices/current/"
 
@@ -69,6 +79,14 @@ Balance = namedtuple("Balance", "amount tokens complete", defaults=((), True))
 # coin_id get their price later, for all networks together.
 Token = namedtuple("Token", "symbol amount price counted coin_id",
                    defaults=(None, False, None))
+
+# The results for one coin, and for one address in it. The amount is None if it
+# is unknown, and the value if the price is. Each token has an amount, a symbol
+# and a value. The remark tells which tokens are not counted.
+Section = namedtuple("Section", "name symbol rows amount partial value "
+                                "token_value")
+Row = namedtuple("Row", "entry amount value tokens remark repeated",
+                 defaults=(None, None, (), "", False))
 
 
 class ServiceError(Exception):
@@ -600,57 +618,38 @@ def format_table(rows, right=()):
     return lines
 
 
-def make_report(groups, unsupported, only_testnets, balances, prices, usd,
-                currency, columns=None):
-    """Return the lines to print: the details, then the totals.
-
-    Addresses are shortened if the lines are longer than columns.
-    """
-    for short in [False, True]:
-        report = Report(groups, balances, prices, usd, currency, short)
-        for key in groups:
-            if not is_testnet(key):
-                report.add_coin(key)
-        report.add_testnets([key for key in groups if is_testnet(key)])
-        report.add_entries("Not checked, because the coin is not supported",
-                           unsupported)
-        report.add_entries("Not checked, because these are on test networks. "
-                           "Use --testnets to check them", only_testnets)
-        report.add_summary()
-        if not columns or max(map(text_width, report.lines)) < columns:
-            break
-    return report.lines
-
-
 def is_empty(balance):
     return (balance is not None and balance.complete and not balance.amount
             and not balance.tokens)
 
 
 class Report:
+    """What was found, with the totals, but not yet as text or web page."""
 
-    def __init__(self, groups, balances, prices, usd, currency, short):
+    def __init__(self, groups, unsupported, only_testnets, balances, prices,
+                 usd, currency):
         self.groups = groups
         self.balances = balances
         self.prices = prices
         self.usd = usd
         self.currency = currency.upper()
-        self.short = short
         self.several_wallets = len({entry.wallet for group in groups.values()
                                     for entry in group}) > 1
         self.total = Decimal(0)
-        self.lines = []
-        self.summary = []
+        self.sections = []
         self.empty = []
         self.problems = {}
-
-    def place(self, entry):
-        address = entry.address
-        if self.short and len(address) > 20:
-            address = address[:10] + "..." + address[-6:]
-        wallet = [entry.wallet[:6]] if self.several_wallets else []
-        return wallet + [shorten(entry.note, MAX_NOTE_WIDTH), entry.path,
-                         address]
+        self.testnets = None        # Unless test networks were checked
+        self.empty_testnets = []
+        self.unchecked = [(title, entries) for title, entries in [
+            ("Not checked, because the coin is not supported", unsupported),
+            ("Not checked, because these are on test networks. "
+             "Use --testnets to check them", only_testnets)] if entries]
+        for key in groups:
+            if is_testnet(key):
+                self.add_testnet(key)
+            else:
+                self.add_coin(key)
 
     def once(self, key):
         """Return the entries of a coin, and whether each address repeats.
@@ -671,53 +670,38 @@ class Report:
         price = self.prices.get(coin.price_id)
         # An address of ETH is valid on these too, but often not used there
         only_used = key in EVM_NETWORKS[1:]
-        rows, notes, found = [], {}, []
+        rows, found = [], []
         amount = token_value = Decimal(0)
         for entry, repeated in self.once(key):
             balance = self.balances[key][entry.address]
             if only_used and (repeated or is_empty(balance)):
                 continue
             if repeated:
-                rows.append(["(same address)", "", ""] + self.place(entry))
+                rows.append(Row(entry, repeated=True))
                 continue
             found.append(balance)
             if balance is None:
-                rows.append(["not available", "", ""] + self.place(entry))
+                rows.append(Row(entry))
                 self.add_problem("%s balance" % key, entry)
                 continue
             amount += balance.amount
-            rows.append([
-                format_amount(balance.amount), coin.symbol,
-                format_value(price and balance.amount * price)]
-                + self.place(entry))
             if not balance.complete:
                 self.add_problem("some or all %s tokens" % key, entry)
-            value, token_rows, note = self.describe_tokens(balance.tokens)
+            value, tokens, remark = self.describe_tokens(balance.tokens)
             token_value += value
-            rows += [row + [""] * (len(rows[0]) - 3) for row in token_rows]
-            if note:
-                notes[len(rows) - 1] = note
+            rows.append(Row(entry, balance.amount,
+                            price and balance.amount * price, tokens, remark))
         if not rows:
             self.empty.append(coin.name)
             return
-        self.lines += ["", coin.name]
-        for i, line in enumerate(format_table(rows, right=(0, 2))):
-            self.lines.append("  " + line)
-            if i in notes:
-                self.lines.append("    " + notes[i])
         value = amount * price if price and any(found) else None
-        text = format_amount(amount) if any(found) else "not available"
-        if any(found) and not all(found):
-            text = "at least " + text
-        self.summary.append([coin.name, text, coin.symbol,
-                             format_value(value)])
-        if token_value:
-            self.summary.append(["  tokens", "", "",
-                                 format_value(token_value)])
+        self.sections.append(Section(
+            coin.name, coin.symbol, rows, amount if any(found) else None,
+            not all(found), value, token_value))
         self.total += (value or 0) + token_value
 
     def describe_tokens(self, tokens):
-        """Return the value of the tokens that count, their rows and a note."""
+        """Return the value of the tokens that count, the tokens, a remark."""
         counted, uncounted = [], []
         for token in tokens:
             value = Decimal(0)
@@ -725,64 +709,48 @@ class Report:
                 value = token.amount * token.price * self.usd
             (counted if token.counted else uncounted).append((value, token))
         counted.sort(key=lambda item: -item[0])
-        rows = [[format_amount(token.amount), token.symbol,
-                 format_value(value if self.usd else None)]
-                for value, token in counted
-                if value >= Decimal("0.01") or not self.usd]
-        return (sum(value for value, _ in counted), rows,
+        shown = [(token.amount, token.symbol, value if self.usd else None)
+                 for value, token in counted
+                 if value >= Decimal("0.01") or not self.usd]
+        return (sum(value for value, _ in counted), shown,
                 describe_uncounted(uncounted, self.currency))
 
-    def add_testnets(self, keys):
-        """Show only what was found. It is not part of the total."""
-        rows, empty = [], []
-        for key in keys:
-            coin = COINS[key]
-            before = len(rows)
-            for entry, repeated in self.once(key):
-                balance = self.balances[key][entry.address]
-                if balance is None:
-                    rows.append(["not available", "", coin.name]
-                                + self.place(entry))
-                elif balance.amount and not repeated:
-                    rows.append([format_amount(balance.amount), coin.symbol,
-                                 coin.name] + self.place(entry))
-            if len(rows) == before:
-                empty.append(coin.name)
-        if keys:
-            self.lines += ["", "Test networks, without value and not in the "
-                               "total"]
-            self.lines += ["  " + line
-                           for line in format_table(rows, right=(0,))]
-        if empty:
-            self.lines.append("  Nothing on " + ", ".join(empty))
+    def add_testnet(self, key):
+        """Keep only what was found. It is not part of the total."""
+        coin = COINS[key]
+        rows = []
+        for entry, repeated in self.once(key):
+            balance = self.balances[key][entry.address]
+            if balance is None or balance.amount and not repeated:
+                rows.append((coin, Row(entry, balance and balance.amount)))
+        self.testnets = (self.testnets or []) + rows
+        if not rows:
+            self.empty_testnets.append(coin.name)
 
-    def add_entries(self, title, entries):
-        if entries:
-            self.lines += ["", title]
-            self.lines += ["  " + line for line in format_table(
-                [self.place(entry) for entry in entries])]
+    def list_problems(self):
+        for problem, addresses in self.problems.items():
+            if len(addresses) > MAX_PROBLEMS:
+                addresses = ["%d addresses" % len(addresses)]
+            for address in addresses:
+                yield "%s of %s" % (problem, address)
 
-    def add_summary(self):
-        if self.empty:
-            self.lines += ["", "Nothing on " + ", ".join(self.empty)]
-        if self.summary:
-            self.summary.append([
-                "Total (incomplete)" if self.problems else "Total", "", "",
-                format_value(self.total if self.usd else None)])
-            self.lines += ["", "Summary in %s" % self.currency]
-            self.lines += ["  " + line for line in format_table(
-                self.summary, right=(1, 3))]
-            if not self.usd:
-                self.lines += ["", "No prices could be loaded, so there is no "
-                                   "total."]
-        if self.problems:
-            self.lines += ["", "INCOMPLETE. These could not be checked and "
-                               "are missing in the total:"]
-            for problem, addresses in self.problems.items():
-                if len(addresses) > MAX_PROBLEMS:
-                    addresses = ["%d addresses" % len(addresses)]
-                self.lines += ["  %s of %s" % (problem, address)
-                               for address in addresses]
+
+TOTAL = {False: "Total", True: "Total (incomplete)"}
+NO_PRICES = "No prices could be loaded, so there is no total."
+INCOMPLETE = ("INCOMPLETE. These could not be checked and are missing in the "
+              "total:")
+TESTNETS = "Test networks, without value and not in the total"
+
+
+def describe_amount(row):
+    return ("(same address)" if row.repeated else "not available"
+            if row.amount is None else format_amount(row.amount))
+
+
+def describe_sum(section):
+    if section.amount is None:
+        return "not available"
+    return "at least " * section.partial + format_amount(section.amount)
 
 
 def describe_uncounted(tokens, currency):
@@ -795,6 +763,194 @@ def describe_uncounted(tokens, currency):
     if len(tokens) > MAX_UNCOUNTED:
         names.append("%d more" % (len(tokens) - MAX_UNCOUNTED))
     return "Tokens not counted, no price or hardly traded: " + ", ".join(names)
+
+
+def format_report(report, columns=None):
+    """Return the lines to print: the details, then the totals.
+
+    Addresses are shortened if the lines are longer than columns.
+    """
+    for short in [False, True]:
+        lines = format_lines(report, short)
+        if not columns or max(map(text_width, lines)) < columns:
+            break
+    return lines
+
+
+def format_lines(report, short):
+    def place(entry):
+        address = entry.address
+        if short and len(address) > 20:
+            address = address[:10] + "..." + address[-6:]
+        wallet = [entry.wallet[:6]] if report.several_wallets else []
+        return wallet + [shorten(entry.note, MAX_NOTE_WIDTH), entry.path,
+                         address]
+
+    lines, summary = [], []
+    for section in report.sections:
+        cells, remarks = [], {}
+        for row in section.rows:
+            known = row.amount is not None
+            cells.append([describe_amount(row),
+                          section.symbol if known else "",
+                          format_value(row.value) if known else ""]
+                         + place(row.entry))
+            cells += [[format_amount(amount), symbol, format_value(value)]
+                      + [""] * len(place(row.entry))
+                      for amount, symbol, value in row.tokens]
+            remarks[len(cells) - 1] = row.remark
+        lines += ["", section.name]
+        for i, line in enumerate(format_table(cells, right=(0, 2))):
+            lines.append("  " + line)
+            if remarks.get(i):
+                lines.append("    " + remarks[i])
+        summary.append([section.name, describe_sum(section), section.symbol,
+                        format_value(section.value)])
+        if section.token_value:
+            summary.append(["  tokens", "", "",
+                            format_value(section.token_value)])
+    if report.testnets is not None:
+        lines += ["", TESTNETS]
+        lines += ["  " + line for line in format_table(
+            [[describe_amount(row), "" if row.amount is None else coin.symbol,
+              coin.name] + place(row.entry) for coin, row in report.testnets],
+            right=(0,))]
+    if report.empty_testnets:
+        lines.append("  Nothing on " + ", ".join(report.empty_testnets))
+    for title, entries in report.unchecked:
+        lines += ["", title]
+        lines += ["  " + line for line in format_table(
+            [place(entry) for entry in entries])]
+    if report.empty:
+        lines += ["", "Nothing on " + ", ".join(report.empty)]
+    if summary:
+        summary.append([TOTAL[bool(report.problems)], "", "",
+                        format_value(report.total if report.usd else None)])
+        lines += ["", "Summary in %s" % report.currency]
+        lines += ["  " + line for line in format_table(summary, right=(1, 3))]
+        if not report.usd:
+            lines += ["", NO_PRICES]
+    if report.problems:
+        lines += ["", INCOMPLETE]
+        lines += ["  " + problem for problem in report.list_problems()]
+    return lines
+
+
+def html_cell(text, css="", sort=None):
+    """Notes and token names can have any characters, so escape them."""
+    return "<td%s%s>%s</td>" % (
+        ' class="%s"' % css if css else "",
+        "" if sort is None else ' data-sort="%s"' % sort, html.escape(text))
+
+
+def html_table(headings, groups):
+    """Each group has the rows of one address, which stay together."""
+    head = "".join('<th><button type="button">%s</button></th>' % heading
+                   for heading in headings)
+    body = "".join("<tbody>%s</tbody>" % "".join(
+        "<tr>%s</tr>" % "".join(cells) for cells in group)
+        for group in groups)
+    return ('<div class="scroll"><table class="details"><thead><tr>%s</tr>'
+            '</thead>%s</table></div>' % (head, body))
+
+
+def format_html(report, folder, when):
+    """Return the report as a web page that loads nothing else."""
+    places = ["Wallet"] * report.several_wallets + ["Note", "Path", "Address"]
+
+    def place(entry):
+        return ([html_cell(entry.wallet[:6])] * report.several_wallets
+                + [html_cell(entry.note, "note"), html_cell(entry.path),
+                   html_cell(entry.address, "address")])
+
+    def amount_cell(row, symbol):
+        if row.amount is None:
+            return html_cell(describe_amount(row),
+                             "number" if row.repeated else "number problem",
+                             "")
+        return html_cell("%s %s" % (describe_amount(row), symbol),
+                         "number money", float(row.amount))
+
+    def value_cell(value, sort=None):
+        return html_cell("" if value is None else format_value(value),
+                         "number money", sort)
+
+    def show_row(row, symbol):
+        values = [value for value in [row.value]
+                  + [token[2] for token in row.tokens] if value is not None]
+        yield place(row.entry) + [
+            amount_cell(row, symbol),
+            value_cell(row.value, float(sum(values)) if values else "")]
+        for amount, symbol, value in row.tokens:
+            yield ['<td colspan="%d"></td>' % len(places), html_cell(
+                "%s %s" % (format_amount(amount), symbol), "number money"),
+                value_cell(value)]
+        if row.remark:
+            yield ['<td colspan="%d" class="remark money">%s</td>' % (
+                len(places) + 2, html.escape(row.remark))]
+
+    def block(title, content):
+        return "<section><h2>%s</h2>%s</section>" % (
+            html.escape(title), content)
+
+    def nothing_on(names):
+        return "<p>Nothing on %s</p>" % html.escape(", ".join(names))
+
+    summary, details = [], []
+    for section in report.sections:
+        unit = "" if section.amount is None else " " + section.symbol
+        summary.append([html_cell(section.name),
+                        html_cell(describe_sum(section) + unit,
+                                  "number money"), value_cell(section.value)])
+        if section.token_value:
+            summary.append([html_cell("tokens", "tokens"), html_cell(""),
+                            value_cell(section.token_value)])
+        details.append(block(section.name, html_table(
+            places + ["Amount", "Value"],
+            [show_row(row, section.symbol) for row in section.rows])))
+    if report.testnets is not None:
+        details.append(block(TESTNETS, (html_table(
+            ["Network"] + places + ["Amount"],
+            [[[html_cell(coin.name)] + place(row.entry)
+              + [amount_cell(row, coin.symbol)]]
+             for coin, row in report.testnets]) if report.testnets else "")
+            + (nothing_on(report.empty_testnets) if report.empty_testnets
+               else "")))
+    for title, entries in report.unchecked:
+        details.append(block(title, html_table(
+            places, [[place(entry)] for entry in entries])))
+    if report.empty:
+        details.append(nothing_on(report.empty))
+    problems = "" if report.usd else "<p>%s</p>" % NO_PRICES
+    if report.problems:
+        problems += "<p>%s</p><ul>%s</ul>" % (INCOMPLETE, "".join(
+            "<li>%s</li>" % html.escape(problem)
+            for problem in report.list_problems()))
+    template = TEMPLATE.read_text("utf-8")
+    script = re.search("<script>(.*)</script>", template, re.DOTALL)[1]
+    parts = {
+        "script_hash": base64.b64encode(hashlib.sha256(
+            script.encode("utf-8")).digest()).decode("ascii"),
+        "time": when.strftime("%Y-%m-%d %H:%M"),
+        "folder": html.escape(str(folder)),
+        "currency": report.currency,
+        "total_name": TOTAL[bool(report.problems)],
+        "total": format_value(report.total if report.usd else None),
+        "problems": ('<div class="problems">%s</div>' % problems
+                     if problems else ""),
+        "summary": "".join("<tr>%s</tr>" % "".join(row) for row in summary),
+        "details": "\n".join(details)}
+    # In one pass, so a note that looks like a placeholder stays as it is
+    return re.sub(r"\{\{(\w+)\}\}", lambda match: parts[match[1]], template)
+
+
+def save_html(report, folder, when):
+    """Save the web page under a new name, so earlier reports are kept."""
+    file = folder / "reports" / when.strftime("balances-%Y-%m-%d-%H%M%S.html")
+    file.parent.mkdir(exist_ok=True)
+    with open(file, "x", encoding="utf-8", newline="\n") as page:
+        page.write(format_html(report, folder, when))
+    return file
 
 
 def parse_coins(text):
@@ -844,6 +1000,9 @@ def main():
                         help="ask only this server for the coin: the address "
                              "of an Esplora or mempool API for BTC and LTC, "
                              "or of a node for TRX and Ethereum networks")
+    parser.add_argument("--html", action="store_true",
+                        help="also save the report as a web page in the "
+                             "folder reports, next to the notes, and open it")
     args = parser.parse_args()
     # Notes can have characters that a redirected output cannot show
     sys.stdout.reconfigure(errors="replace")
@@ -861,8 +1020,9 @@ def main():
     for key, url in args.server:
         services[key] = [Service(COINS[key].own_server, url)]
     print("Notes: %s" % folder)
+    now = datetime.now()
     print("%s, %d addresses with a note in %d wallets" % (
-        datetime.now().strftime("%Y-%m-%d %H:%M"), len(entries),
+        now.strftime("%Y-%m-%d %H:%M"), len(entries),
         len({entry.wallet for entry in entries})))
     if not groups:
         print("There is nothing to check.")
@@ -879,9 +1039,16 @@ def main():
         prices, usd = loading.result()
     columns = (shutil.get_terminal_size().columns if sys.stdout.isatty()
                else None)
-    print("\n".join(make_report(
-        groups, unsupported, only_testnets, balances, prices, usd,
-        args.currency, columns)))
+    report = Report(groups, unsupported, only_testnets, balances, prices, usd,
+                    args.currency)
+    print("\n".join(format_report(report, columns)))
+    if args.html:
+        try:
+            file = save_html(report, folder, now)
+        except OSError as error:
+            sys.exit("Cannot save the web page: %s" % error)
+        print("\nWeb page: %s" % file)
+        webbrowser.open(file.as_uri())
 
 
 if __name__ == "__main__":

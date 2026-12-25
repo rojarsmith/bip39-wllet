@@ -50,6 +50,8 @@ $ python balances.py --notes-dir "/path/to/my-notes" --currency usd
 * Coins: BTC, LTC, DOGE, BCH, TRX, ETH, BSC, Arbitrum, Base, Optimism, Polygon
   and Avalanche.
 * `--testnets` also lists the coins on test networks, which have no value.
+* `--html` also saves the report as a web page and opens it. Every report is
+  kept in the folder `reports`, next to your notes.
 * `--coin BTC,ETH` checks only these coins.
 
 ### Before you use it with real funds

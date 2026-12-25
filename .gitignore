@@ -1,4 +1,5 @@
 node_modules
 bip39-standalone.html
 address-notes-*.txt*
+balances-*.html
 __pycache__

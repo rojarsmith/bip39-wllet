@@ -1,11 +1,14 @@
 # Usage: python tests/test_balances.py
 # The answers of the services are made up here, so nothing is sent.
 
+import contextlib
+import io
 import subprocess
 import sys
 import tempfile
 import unittest
 import urllib.error
+from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 from unittest import mock
@@ -51,7 +54,7 @@ class BalancesTest(unittest.TestCase):
         raise ServiceError("no answer")
 
     def report(self, entries, prices=None, usd=Decimal(1), columns=None,
-               only=None, testnets=False):
+               only=None, testnets=False, page=False):
         groups, unsupported, only_testnets = balances.group_by_coin(
             entries, only, testnets)
         found = balances.price_tokens({
@@ -61,9 +64,11 @@ class BalancesTest(unittest.TestCase):
         if prices is None:
             prices = {coin.price_id: Decimal(100) for coin in COINS.values()
                       if coin.price_id}
-        return "\n".join(balances.make_report(
-            groups, unsupported, only_testnets, found, prices, usd, "usd",
-            columns))
+        report = balances.Report(groups, unsupported, only_testnets, found,
+                                 prices, usd, "usd")
+        if page:
+            return balances.format_html(report, "notes", datetime.now())
+        return "\n".join(balances.format_report(report, columns))
 
     def node(self, coin="0x0", numbers={}, platform="ethereum"):
         """Answer like a node with these token balances and decimals."""
@@ -214,6 +219,42 @@ class BalancesTest(unittest.TestCase):
         self.assertNotIn("bad.example", report)
         self.assertRegex(report, r"Total +105\.00\n?$")
         self.assertNotIn("INCOMPLETE", report)
+
+    def test_web_page_shows_the_same_as_the_text(self):
+        self.answers = {"ethplorer": self.ethplorer(
+            ("USDT", "5000000", "6", {"rate": 1, "volume24h": 10 ** 9}),
+            ("RICH", "9000000", "0", {"rate": 1, "volume24h": 214}))}
+        entries = [Entry(ID, "m/0", ETH, "defi"),
+                   Entry(OTHER_ID, "m/1", ETH, "again"),
+                   Entry(ID, "m/44'/5'/0'/0/0", "Xdash", "other")]
+        page = self.report(entries, only=["ETH"], page=True)
+        for part in [">defi<", ">1 ETH<", ">100.00<", ">5 USDT<", ">5.00<",
+                     ">105.00 USD<", ">Total<", ">(same address)<", ETH,
+                     "RICH (9,000,000.00 USD on paper)"]:
+            self.assertIn(part, page)
+        self.assertNotIn("INCOMPLETE", page)
+        page = self.report(entries, testnets=True, page=True)
+        for part in ["Total (incomplete)", "BSC balance of " + ETH,
+                     ">not available<", "Ethereum Sepolia", "Xdash"]:
+            self.assertIn(part, page)
+        page = self.report(entries, {}, None, only=["ETH"], page=True)
+        self.assertIn(balances.NO_PRICES, page)
+        self.assertIn(">- USD<", page)
+
+    def test_web_page_is_safe_and_loads_nothing(self):
+        self.answers = {"ethplorer": self.ethplorer(
+            ("<img/src=x>", "5", "0", {"rate": 1, "volume24h": 10 ** 9}),
+            ("<b>", "1", "0", False))}
+        page = self.report([Entry(
+            ID, "m/0", ETH, "<script>alert(1)</script>\" {{total}}")],
+            only=["ETH"], page=True)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;&quot; {{total}}<",
+                      page)
+        self.assertIn("&lt;img/src=x&gt;", page)
+        self.assertIn("&lt;b&gt;", page)
+        self.assertEqual(page.count("<script>"), 1)
+        self.assertIn("default-src 'none'", page)
+        self.assertNotRegex(page, "https?:|<link|<img|<a |@import|url\\(")
 
     def test_says_if_tokens_are_missing(self):
         entries = [Entry(ID, "m/0", ETH, "defi")]
@@ -431,6 +472,45 @@ class NotesTest(unittest.TestCase):
         self.write(ID, "text\n")
         with self.assertRaises(NotesFileError):
             balances.load_entries(self.folder)
+
+    def test_saves_each_web_page_as_a_new_file(self):
+        self.write(ID, "m/84'/0'/0'/0/0\t%s\tsavings\n" % BTC_2)
+
+        def answer(url, data=None):
+            if "/simple/price" in url:
+                return {coin.price_id: {"usd": 100}
+                        for coin in COINS.values() if coin.price_id}
+            return {"chain_stats": {
+                "funded_txo_sum": 200000000, "spent_txo_sum": 0}}
+
+        def run(minute, *arguments):
+            output = io.TextIOWrapper(io.BytesIO(), "utf-8")
+            with mock.patch.object(balances, "fetch", answer), \
+                    mock.patch.object(balances, "datetime") as clock, \
+                    mock.patch("webbrowser.open") as browser, \
+                    mock.patch("sys.argv", [
+                        "", "--notes-dir", str(self.folder), *arguments]), \
+                    contextlib.redirect_stdout(output):
+                clock.now.return_value = datetime(2026, 12, 25, 9, minute)
+                balances.main()
+            output.seek(0)
+            return output.read(), browser.call_args_list
+
+        reports = self.folder / "reports"
+        self.assertEqual(run(1)[1], [])
+        self.assertFalse(reports.exists())
+        output, opened = run(1, "--html")
+        first = reports / "balances-2026-12-25-090100.html"
+        self.assertIn(str(first), output)
+        self.assertEqual(opened, [mock.call(first.as_uri())])
+        before = first.read_bytes()
+        self.assertIn(b">200.00 USD<", before)
+        with self.assertRaises(SystemExit):
+            run(1, "--html")
+        run(2, "--html")
+        self.assertEqual([file.name for file in sorted(reports.iterdir())], [
+            first.name, "balances-2026-12-25-090200.html"])
+        self.assertEqual(first.read_bytes(), before)
 
     def test_command_line(self):
         self.write(ID, "m/44'/194'/0'/0/0\t\teos\n")

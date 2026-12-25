@@ -126,6 +126,8 @@ With "Load note database" on, the Derived Addresses table has a Note column. Not
 python balances.py --notes-dir "D:\my-notes" --currency usd
 ```
 
+- `--html` also saves the report as a web page and opens it. The page can be sorted and searched, can hide the amounts for a screenshot, and loads nothing from the internet.
+- Each web page is kept, as `reports/balances-<date>-<time>.html` in the notes folder, so reports of different days can be compared. Delete the ones you no longer need. `balances_report.html` is the template.
 - Supported: BTC, LTC, DOGE, BCH, TRX, ETH, BSC, Arbitrum, Base, Optimism, Polygon and Avalanche. Other notes are listed as not checked.
 - An ETH address is also valid on BSC and the five networks after it, so ETH notes are checked on all of them. These networks are shown only if something is there.
 - `--testnets` also checks test networks: Testnet3, Testnet4 and Signet for BTC, Sepolia and Hoodi for ETH, BSC Testnet, and Shasta and Nile for TRX. Their coins have no value, so they are listed separately and are not in the total. Their tokens are not shown.
@@ -143,7 +145,7 @@ python balances.py --notes-dir "D:\my-notes" --currency usd
 - This repo is public. Never commit mnemonics, private keys or personal information.
 - "Addresses with Notes" shows private keys, and its Copy buttons put them on the clipboard, where other programs and the Windows clipboard history can read them.
 - `balances.py` sends the addresses to public services. They learn your IP address and can tell that the addresses belong together, also across wallets. Use `--wallet`, `--server` or a VPN if that matters.
-- Address notes are not encrypted. Anyone who can read the files learns which addresses are yours and what they are for. `.gitignore` excludes them; keep it that way.
+- Address notes are not encrypted. Anyone who can read the files learns which addresses are yours and what they are for. The web pages of `balances.py --html` also show what they hold. `.gitignore` excludes both; keep it that way.
 
 ## Release checklist
 

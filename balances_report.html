@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<!-- Template for balances.py --html, which fills in the parts in {{ }} -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-{{script_hash}}'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Balances {{time}}</title>
+<style>
+:root {
+    color-scheme: light dark;
+    --text: #1f2328;
+    --weak: #59636e;
+    --page: #ffffff;
+    --box: #f6f8fa;
+    --line: #d1d9e0;
+    --problem: #a40e26;
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        --text: #e6edf3;
+        --weak: #9198a1;
+        --page: #0d1117;
+        --box: #161b22;
+        --line: #3d444d;
+        --problem: #ff8a80;
+    }
+}
+body {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 24px;
+    background: var(--page);
+    color: var(--text);
+    font: 15px/1.5 system-ui, sans-serif;
+}
+h1 {
+    margin: 0;
+    font-size: 24px;
+}
+h2 {
+    margin: 32px 0 8px;
+    font-size: 18px;
+}
+.info,
+.remark,
+.tokens,
+footer {
+    color: var(--weak);
+}
+.info {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+.total {
+    margin: 20px 0;
+    font-size: 32px;
+    font-weight: 600;
+}
+.total small {
+    display: block;
+    color: var(--weak);
+    font-size: 15px;
+    font-weight: normal;
+}
+.problems {
+    margin: 16px 0;
+    padding: 8px 16px;
+    border-left: 4px solid var(--problem);
+    background: var(--box);
+    overflow-wrap: anywhere;
+}
+.problem {
+    color: var(--problem);
+}
+.controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+    align-items: center;
+    margin: 32px 0 0;
+}
+.controls input[type=search] {
+    width: 280px;
+    max-width: 100%;
+    padding: 6px 10px;
+    font: inherit;
+}
+.scroll {
+    overflow-x: auto;
+}
+table {
+    border-collapse: collapse;
+}
+.details {
+    width: 100%;
+}
+th,
+td {
+    padding: 6px 12px;
+    text-align: left;
+    vertical-align: top;
+}
+thead,
+tbody {
+    border-bottom: 1px solid var(--line);
+}
+.summary tr {
+    border-bottom: 1px solid var(--line);
+}
+th button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+th[aria-sort=ascending] button::after {
+    content: " \25B2";
+}
+th[aria-sort=descending] button::after {
+    content: " \25BC";
+}
+.number {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.details th.number {
+    text-align: right;
+}
+.note {
+    min-width: 120px;
+    overflow-wrap: anywhere;
+}
+.address {
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+.tokens {
+    padding-left: 32px;
+}
+.remark {
+    padding-top: 0;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+/* Replaced instead of blurred, because a blurred number can be recovered */
+.hide-money .money {
+    font-size: 0;
+}
+.hide-money .money:not(:empty)::after {
+    content: "\2022\2022\2022";
+    font-size: 15px;
+}
+footer {
+    margin-top: 40px;
+    font-size: 13px;
+}
+@media print {
+    .controls {
+        display: none;
+    }
+}
+</style>
+</head>
+<body>
+<h1>Balances</h1>
+<p class="info">{{time}}</p>
+<p class="info">Notes: {{folder}}</p>
+<div class="total"><small>{{total_name}}</small><span class="money">{{total}} {{currency}}</span></div>
+{{problems}}
+<table class="summary">
+<thead><tr><th>Coin</th><th class="number">Amount</th><th class="number">Value in {{currency}}</th></tr></thead>
+<tbody>{{summary}}</tbody>
+</table>
+<div class="controls">
+<input type="search" placeholder="Search notes and addresses" aria-label="Search notes and addresses">
+<label><input type="checkbox"> Hide amounts</label>
+</div>
+<p class="info no-match" hidden>Nothing found.</p>
+{{details}}
+<footer>Not included: addresses without a note, unconfirmed payments, and staked or lent coins. This file is not encrypted and shows which addresses are yours.</footer>
+<script>
+(function() {
+    var sections = Array.from(document.querySelectorAll("section"));
+    var collator = new Intl.Collator(undefined, { numeric: true });
+
+    document.querySelector("input[type=checkbox]").addEventListener("change", function() {
+        document.body.classList.toggle("hide-money", this.checked);
+    });
+
+    document.querySelector("input[type=search]").addEventListener("input", function() {
+        var text = this.value.trim().toLowerCase();
+        sections.forEach(function(section) {
+            var found = false;
+            section.querySelectorAll("tbody").forEach(function(group) {
+                group.hidden = !group.textContent.toLowerCase().includes(text);
+                found = found || !group.hidden;
+            });
+            section.hidden = !found && text !== "";
+        });
+        document.querySelector(".no-match").hidden = sections.some(function(section) {
+            return !section.hidden;
+        });
+    });
+
+    // Numbers have their value in data-sort, which is blank if it is unknown
+    function getKey(group, column) {
+        var cell = group.rows[0].cells[column];
+        if (cell.dataset.sort === undefined) {
+            return cell.textContent;
+        }
+        return cell.dataset.sort === "" ? null : Number(cell.dataset.sort);
+    }
+
+    function compare(a, b) {
+        return typeof a === "number" ? a - b : collator.compare(a, b);
+    }
+
+    document.querySelectorAll(".details").forEach(function(table) {
+        var headings = Array.from(table.tHead.rows[0].cells);
+        headings.forEach(function(heading, column) {
+            var isNumber = table.tBodies[0].rows[0].cells[column].classList.contains("number");
+            heading.classList.toggle("number", isNumber);
+            heading.firstChild.addEventListener("click", function() {
+                // Numbers start with the largest
+                var before = heading.getAttribute("aria-sort");
+                var ascending = before ? before === "descending" : !isNumber;
+                headings.forEach(function(other) {
+                    other.removeAttribute("aria-sort");
+                });
+                heading.setAttribute("aria-sort", ascending ? "ascending" : "descending");
+                Array.from(table.tBodies).map(function(group) {
+                    return { group: group, key: getKey(group, column) };
+                }).sort(function(a, b) {
+                    if (a.key === null || b.key === null) {
+                        return (a.key === null) - (b.key === null);
+                    }
+                    return ascending ? compare(a.key, b.key) : compare(b.key, a.key);
+                }).forEach(function(item) {
+                    table.append(item.group);
+                });
+            });
+        });
+    });
+})();
+</script>
+</body>
+</html>
