@@ -1,3 +1,4 @@
 node_modules
 bip39-standalone.html
 address-notes-*.txt*
+__pycache__

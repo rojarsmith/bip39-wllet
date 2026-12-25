@@ -89,10 +89,11 @@ Build the standalone offline file, `bip39-standalone.html`:
 python compile.py
 ```
 
-Test the notes server:
+Test the notes server and the balance tool. Neither test sends anything to the internet:
 
 ```powershell
 python tests/test_notes_server.py
+python tests/test_balances.py
 ```
 
 The page tests in `tests/spec/tests.js` use Selenium; see `readme.md` for what to install. Chrome, the default, reads the local file directly. Firefox needs the server above to be running first.
@@ -116,12 +117,28 @@ With "Load note database" on, the Derived Addresses table has a Note column. Not
 - The files do not record the coin, so the list uses the coin number in the path. Coins that share a number share a section, such as ETH and BSC or all testnets. Paths without a coin number, such as `m/0/0`, are listed last.
 - The page code is in `src/js/address-notes.js` and `src/js/address-notes-list.js`. `src/js/index.js` calls it and provides `findKeys`. The list reads each coin's number from its `setHdCoin(...)` call in `src/js/index.js`; if upstream changes those calls, sections are titled "Coin 2" instead of "LTC - Litecoin".
 
+## Balances
+
+`balances.py` shows the balance and value of every address with a note, with a total at the end. It is separate from the page on purpose: it reads only the note files, so the page stays offline and no mnemonic is needed.
+
+```powershell
+python balances.py --notes-dir "D:\my-notes" --currency usd
+```
+
+- Supported: BTC, LTC, DOGE, ETH, BSC, BCH, TRX and BTC testnets. Other notes are listed as not checked. ETH notes are checked on BSC too, because both use the same addresses.
+- It also finds the tokens of ETH, BSC and TRX addresses. A token counts only if it has a price and at least 10,000 USD of it was traded in the last 24 hours, because anybody can send out worthless tokens with a high price. The other tokens are listed, but not counted.
+- An address that could not be checked is shown as "not available", never as 0, and the total is marked as incomplete.
+- Not included: addresses without a note, unconfirmed payments, and staked or lent coins. A BCH address noted in two formats counts twice.
+- `--coin BTC,ETH` and `--wallet 731d` check only some notes. `--server BTC=URL` asks your own server instead of the public ones.
+- The services are listed in `COINS`. If one fails, the next one is asked. Prices come from CoinGecko, Ethplorer and DefiLlama. Of these, only Ethplorer gets addresses, because it also gives the ETH and BSC balances.
+
 ## Security
 
 - This tool handles mnemonics and private keys. Review unmerged upstream PRs and third-party code line by line before using them, especially changes to `bip39-libs.js`.
 - Test only with test mnemonics. Enter real mnemonics only while offline, in a standalone file you built yourself.
 - This repo is public. Never commit mnemonics, private keys or personal information.
 - "Addresses with Notes" shows private keys, and its Copy buttons put them on the clipboard, where other programs and the Windows clipboard history can read them.
+- `balances.py` sends the addresses to public services. They learn your IP address and can tell that the addresses belong together, also across wallets. Use `--wallet`, `--server` or a VPN if that matters.
 - Address notes are not encrypted. Anyone who can read the files learns which addresses are yours and what they are for. `.gitignore` excludes them; keep it that way.
 
 ## Release checklist
