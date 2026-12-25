@@ -1,6 +1,9 @@
 """Serve the BIP39 tool on this computer and store address notes as text files.
 
-Usage: python notes_server.py [--port 8000] [--notes-dir notes]
+Usage: python notes_server.py [--port 8000] [--notes-dir FOLDER]
+
+Notes are kept in the notes folder next to this file, unless --notes-dir gives
+another existing folder.
 
 Each wallet has its own file, address-notes-<id>.txt, with one note per line:
 path, address and note, separated by tabs. The page derives <id> from the root
@@ -33,7 +36,7 @@ CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
 
 
 class NotesFileError(Exception):
-    """The notes file has unexpected content, so it must not be overwritten."""
+    """The notes cannot be read, so they must not be overwritten."""
 
 
 def path_sort_key(path):
@@ -74,6 +77,11 @@ def format_notes(notes):
     return "".join(lines).encode("utf-8")
 
 
+def check_folder(folder):
+    if not folder.is_dir():
+        raise NotesFileError("Cannot find the notes folder %s" % folder)
+
+
 class NotesStore:
 
     def __init__(self, directory):
@@ -109,12 +117,14 @@ class NotesStore:
         try:
             raw = file.read_bytes()
         except FileNotFoundError:
+            # A missing folder, such as on an unplugged drive, is not a new wallet
+            check_folder(self.directory)
             return {}
         return parse_notes(raw, file.name)
 
     def _write(self, file, raw):
         # Replace the file in one step, so a crash cannot leave half a file
-        file.parent.mkdir(parents=True, exist_ok=True)
+        file.parent.mkdir(exist_ok=True)
         temporary = file.with_name(file.name + ".tmp")
         with open(temporary, "wb") as f:
             f.write(raw)
@@ -265,18 +275,26 @@ def main():
     parser = argparse.ArgumentParser(
         description="Serve the BIP39 tool and store address notes.")
     parser.add_argument("--port", type=int, default=8000)
-    parser.add_argument("--notes-dir", type=Path, default=ROOT / "notes")
+    parser.add_argument("--notes-dir", metavar="FOLDER",
+                        help="keep the notes in this existing folder")
     args = parser.parse_args()
+    notes_dir = Path(args.notes_dir or ROOT / "notes").absolute()
+    if not args.notes_dir:
+        notes_dir.mkdir(exist_ok=True)
+    try:
+        check_folder(notes_dir)
+    except NotesFileError as error:
+        sys.exit(str(error))
     try:
         if is_port_in_use(args.port):
             raise OSError("another program is using it")
-        server = NotesServer(args.port, args.notes_dir)
+        server = NotesServer(args.port, notes_dir)
     except OSError as error:
         sys.exit("Cannot use port %d: %s\nStop the other program, "
                  "or choose another port with --port."
                  % (args.port, error.strerror or error))
     print("Open:  http://127.0.0.1:%d" % server.server_address[1])
-    print("Notes: %s (plain text, not encrypted)" % args.notes_dir.resolve())
+    print("Notes: %s (plain text, not encrypted)" % notes_dir)
     print("Press Ctrl+C to stop.", flush=True)
     try:
         server.serve_forever()

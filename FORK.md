@@ -102,11 +102,13 @@ The page tests in `tests/spec/tests.js` use Selenium; see `readme.md` for what t
 With "Load note database" on, the Derived Addresses table has a Note column. Notes load when a wallet is entered and save while typing.
 
 - `notes_server.py` stores the notes, because a web page cannot open files by itself. Without it, including in the standalone file, the Note column and the list below are hidden and everything else works as usual.
-- Each wallet has its own file, `notes/address-notes-<id>.txt`. The id is a one-way hash of the root key, so a different passphrase means a different file. Changing how the id is calculated would disconnect existing files.
+- Notes are kept in `notes`. To use another folder, create it and give it at every start: `python notes_server.py --notes-dir "D:\my-notes"`. A small script outside this repo saves typing it and keeps the path private.
+- If that folder cannot be found, for example because its drive is not connected, the server reports it instead of showing an empty wallet or creating the folder.
+- Each wallet has its own file, `address-notes-<id>.txt`. The id is a one-way hash of the root key, so a different passphrase means a different file. Changing how the id is calculated would disconnect existing files.
 - Each line is a path, an address and a note, separated by tabs. Only addresses with a note are listed, sorted by the numbers in the path.
 - A note is shown only if both path and address match, because options such as BIP38 change the address of a path.
 - EOS and FIO have account names instead of addresses, so their address is blank and only the path has to match.
-- Opening a wallet first copies its file to `notes/backups/` if it changed since the last copy. The latest 30 copies of each file are kept. To restore one, copy it over the original file.
+- Opening a wallet first copies its file to `backups` in the same folder if it changed since the last copy. The latest 30 copies of each file are kept. To restore one, copy it over the original file.
 - If a file has a line the server cannot read, it reports the line number and leaves the file unchanged.
 - "Addresses with Notes", below Derived Addresses, is a read-only list of all notes of the wallet, grouped by coin, as a table or CSV.
 - The table also shows the public and private key of each address. They are calculated in the page, never sent to `notes_server.py`, and are not in the note files or the CSV. A key is shown only if its path gives exactly the noted address, so notes made with BIP38 on show "Not available".

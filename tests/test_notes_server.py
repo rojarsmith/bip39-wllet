@@ -1,6 +1,7 @@
 # Usage: python tests/test_notes_server.py
 
 import json
+import subprocess
 import sys
 import tempfile
 import threading
@@ -24,11 +25,11 @@ class StoreTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name) / "notes"
+        self.folder.mkdir()
         self.store = NotesStore(self.folder)
         self.file = self.folder / ("address-notes-%s.txt" % ID)
 
     def write(self, raw):
-        self.folder.mkdir(exist_ok=True)
         self.file.write_bytes(raw)
 
     def backups(self):
@@ -37,6 +38,14 @@ class StoreTest(unittest.TestCase):
     def test_loading_or_clearing_does_not_create_files(self):
         self.assertEqual(self.store.load(ID), {})
         self.store.save(ID, RECEIVE + "0", "1abc", "  ")
+        self.assertEqual(list(self.folder.iterdir()), [])
+
+    def test_missing_folder_is_an_error_and_not_an_empty_wallet(self):
+        self.folder.rmdir()
+        with self.assertRaises(NotesFileError):
+            self.store.load(ID)
+        with self.assertRaises(NotesFileError):
+            self.store.save(ID, RECEIVE + "0", "1abc", "one")
         self.assertFalse(self.folder.exists())
 
     def test_saves_one_line_per_note(self):
@@ -134,6 +143,7 @@ class ServerTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name) / "notes"
+        self.folder.mkdir()
         self.server = NotesServer(0, self.folder)
         self.port = self.server.server_address[1]
         thread = threading.Thread(target=self.server.serve_forever)
@@ -192,7 +202,7 @@ class ServerTest(unittest.TestCase):
             for method, data in [("GET", None), ("PUT", self.note())]:
                 status = self.request(method, url, data, headers)[0]
                 self.assertEqual(status, 403, headers)
-        self.assertFalse(self.folder.exists())
+        self.assertEqual(list(self.folder.iterdir()), [])
 
     def test_refuses_invalid_requests(self):
         for name in ["", "../../x", ID + "0", ID.upper(), "..%2f" + ID, "x" * 16]:
@@ -207,10 +217,9 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(status, 400, data)
         self.assertEqual(self.request(
             "PUT", "/api/notes/" + ID, self.note(note="x" * 70000))[0], 413)
-        self.assertFalse(self.folder.exists())
+        self.assertEqual(list(self.folder.iterdir()), [])
 
     def test_reports_an_unreadable_file(self):
-        self.folder.mkdir()
         (self.folder / ("address-notes-%s.txt" % ID)).write_bytes(b"text\n")
         status, raw = self.request("GET", "/api/notes/" + ID)
         self.assertEqual(status, 409)
@@ -219,6 +228,16 @@ class ServerTest(unittest.TestCase):
     def test_refuses_a_port_that_is_in_use(self):
         with self.assertRaises(OSError):
             NotesServer(self.port, self.folder)
+
+    def test_does_not_start_if_the_chosen_folder_is_missing(self):
+        missing = self.folder / "missing"
+        result = subprocess.run(
+            [sys.executable, notes_server.__file__, "--port", str(self.port),
+             "--notes-dir", str(missing)],
+            capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Cannot find the notes folder", result.stderr)
+        self.assertFalse(missing.exists())
 
 
 if __name__ == "__main__":
