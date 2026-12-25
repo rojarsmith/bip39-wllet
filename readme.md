@@ -1,9 +1,11 @@
 # BIP39 Tool
 
-A tool for converting BIP39 mnemonic phrases to addresses and private keys.
+Convert BIP39 mnemonic phrases to addresses and private keys, keep notes for
+your addresses, and check their balances.
 
-This is a fork of [iancoleman/bip39](https://github.com/iancoleman/bip39). It
-adds notes for your addresses, and a separate tool that shows their balances.
+This is a fork of [iancoleman/bip39](https://github.com/iancoleman/bip39). The
+page works offline, like the original. Notes stay on your own computer. A
+separate tool checks the balances online and never needs your mnemonic.
 
 ## What this fork adds
 
