@@ -25,6 +25,7 @@ git branch --track master origin/master
 | `master` | Mirror of upstream; never commit to it directly |
 | `wallet` | Main development branch of this fork |
 | Upstream PR branches | Created from `upstream/master`; one change per PR |
+| `fix-sticky-network` | An upstream PR branch, not sent as of 2026-12-26. It fixes BCH, SLP, HNS and TRX using the network of the coin selected before them. `wallet` already has this fix, so delete the branch once the PR is merged or if it will not be sent |
 
 `FORK.md` and `CLAUDE.md` belong only on `wallet`. Keep them out of `master` and upstream PRs.
 
